@@ -1,0 +1,123 @@
+openapi: 3.0.3
+info:
+  title: ad-service API
+  version: 1.0.0
+servers:
+  - url: http://ad-service:8080
+paths:
+  /campaigns:
+    post:
+      operationId: CreateCampaign
+      x-scenarios: [US-05]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateCampaignRequest'}}}
+      responses:
+        '201':
+          description: Campaign created
+          content: {application/json: {schema: {$ref: '#/components/schemas/Campaign'}}}
+        '200':
+          description: Previously created result returned for repeated key and identical body
+          content: {application/json: {schema: {$ref: '#/components/schemas/Campaign'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {description: Idempotency key reused with a different request body}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /ads:
+    get:
+      operationId: GetAds
+      x-scenarios: [US-01a]
+      description: userId берётся из доверенного заголовка Envoy (JWT subject claim).
+      responses:
+        '200':
+          description: Selected advertisements
+          content: {application/json: {schema: {$ref: '#/components/schemas/AdSelection'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /campaigns/{campaignId}/promote:
+    post:
+      operationId: PromoteCampaign
+      x-scenarios: [US-05]
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Campaign promotion state set to true; repeat has no additional effect
+          content: {application/json: {schema: {$ref: '#/components/schemas/Campaign'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+components:
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
+    CreateCampaignRequest:
+      type: object
+      required: [advertiserId, budget]
+      properties:
+        advertiserId: {type: string}
+        budget: {type: number, minimum: 0}
+        targeting: {type: object, additionalProperties: true}
+    Campaign:
+      type: object
+      required: [campaignId, advertiserId, budget, status]
+      properties:
+        campaignId: {type: string}
+        advertiserId: {type: string}
+        budget: {type: number}
+        status: {type: string, enum: [draft, active, paused]}
+        isPromoted: {type: boolean}
+        createdAt: {type: string, format: date-time}
+    AdSelection:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [campaignId, creative]
+            properties:
+              campaignId: {type: string}
+              creative: {type: string}
+              targetUrl: {type: string, format: uri}
+  responses:
+    BadRequest:
+      description: Invalid request
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unauthorized:
+      description: Missing or invalid access token
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Forbidden:
+      description: Caller is not campaign owner
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    NotFound:
+      description: Campaign not found
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unprocessable:
+      description: Campaign failed validation
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unavailable:
+      description: Dependency unavailable
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Timeout:
+      description: Dependency timeout
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
