@@ -13,3 +13,5 @@
 - `infra/terraform/` — AWS инфраструктура.
 - `infra/platform/` — Helm-релизы Istio и kube-prometheus-stack.
 - `scripts/check.sh` — локальная проверка чартов, манифестов и Terraform.
+
+При выполнении дз использовался ии для редакции файлов, генерации ряда файлов по критериям (*.yaml и пр) и проверки
