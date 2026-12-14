@@ -1,0 +1,11 @@
+replicaCount: 3
+service:
+  type: LoadBalancer
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+resources:
+  requests:
+    cpu: 400m
+    memory: 384Mi
+autoscaling:
+  enabled: false

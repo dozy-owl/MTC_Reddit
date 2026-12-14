@@ -1,0 +1,13 @@
+metrics:
+  enabled: true
+  path: /metrics
+existingSecret: reddit-app-secrets
+replicaCount: 1
+image: {repository: ghcr.io/mtc-reddit/ad-service, tag: "1.0.0", pullPolicy: IfNotPresent}
+resources:
+  requests: {cpu: "100m", memory: "128Mi"}
+  limits: {cpu: "500m", memory: "512Mi"}
+autoscaling: {enabled: false}
+pdb: {enabled: false}
+topologySpread: {enabled: false}
+env: {LOG_LEVEL: debug, PORT: "8080"}

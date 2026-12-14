@@ -1,0 +1,92 @@
+@startuml Reddit_Prod_Deployment
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Deployment.puml
+title Reddit — C4 Deployment (prod)
+
+Deployment_Node(client, "Internet", "Public network") {
+  Container(user, "Web / Mobile", "HTTPS", "Пользовательский трафик")
+}
+Deployment_Node(regionA, "AWS us-east-1", "Region A — primary write") {
+  Deployment_Node(vpcA, "VPC / 3 Availability Zones", "Public and private subnets") {
+    Container(nlbA, "AWS NLB (controller required)", "AWS NLB", "AWS Load Balancer Controller/IRSA пока не настроены")
+    Deployment_Node(eksA, "EKS cluster A", "Kubernetes") {
+      Container(ingA, "Istio ingress gateway", "Envoy", "LoadBalancer Service")
+      Container(feedA, "feed-service × 9–10", "Go / Helm", "Лента")
+      Container(postA, "post-service × 13–14", "Go / Helm", "Посты, комментарии, голоса")
+      Container(commA, "community-service × 3", "Go / Helm", "Сообщества")
+      Container(adA, "ad-service × 7–8", "Go / Helm", "Реклама")
+      Container(monA, "Prometheus Operator + Prometheus", "Helm", "Мониторинг")
+    }
+  }
+  Deployment_Node(dataA, "Managed data services", "AWS RDS / ElastiCache") {
+    ContainerDb(postdbA, "post-db", "RDS PostgreSQL", "Primary writer, 4 TB gp3")
+    ContainerDb(commdbA, "community-db", "RDS PostgreSQL", "Primary writer, 100 GB gp3")
+    ContainerDb(addbA, "ad-db", "RDS PostgreSQL", "Primary writer, 100 GB gp3")
+    ContainerDb(redisA, "Redis cache", "ElastiCache", "Rebuildable regional cache")
+  }
+}
+Deployment_Node(regionB, "AWS us-west-2", "Region B — read replica / standby") {
+  Deployment_Node(vpcB, "VPC / 3 Availability Zones", "Public and private subnets") {
+    Container(nlbB, "AWS Network Load Balancer", "AWS NLB", "Regional entry")
+    Deployment_Node(eksB, "EKS cluster B", "Kubernetes") {
+      Container(ingB, "Istio ingress gateway", "Envoy", "Regional entry")
+      Container(appsB, "feed / post / community / ad", "Helm", "Regional app replicas")
+      Container(monB, "Prometheus", "Helm", "Regional monitoring")
+    }
+  }
+  Deployment_Node(dataB, "Managed data services", "AWS RDS") {
+    ContainerDb(dbB, "PostgreSQL read replicas", "RDS", "Replicas of the three primary databases")
+    ContainerDb(redisB, "Redis cache", "ElastiCache", "Rebuildable regional cache")
+  }
+}
+Deployment_Node(regionC, "AWS eu-west-1", "Region C — read replica / standby") {
+  Deployment_Node(vpcC, "VPC / 3 Availability Zones", "Public and private subnets") {
+    Container(nlbC, "AWS Network Load Balancer", "AWS NLB", "Regional entry")
+    Deployment_Node(eksC, "EKS cluster C", "Kubernetes") {
+      Container(ingC, "Istio ingress gateway", "Envoy", "Regional entry")
+      Container(appsC, "feed / post / community / ad", "Helm", "Regional app replicas")
+      Container(monC, "Prometheus", "Helm", "Regional monitoring")
+    }
+  }
+  Deployment_Node(dataC, "Managed data services", "AWS RDS") {
+    ContainerDb(dbC, "PostgreSQL read replicas", "RDS", "Replicas of the three primary databases")
+    ContainerDb(redisC, "Redis cache", "ElastiCache", "Rebuildable regional cache")
+  }
+}
+Rel(user, dns, "DNS")
+Rel(dns, nlbA, "HTTPS", "TLS")
+Rel(dns, nlbB, "HTTPS", "TLS")
+Rel(dns, nlbC, "HTTPS", "TLS")
+Rel(nlbA, ingA, "TCP")
+Rel(nlbB, ingB, "TCP")
+Rel(nlbC, ingC, "TCP")
+Rel(ingA, feedA, "HTTP")
+Rel(ingA, postA, "HTTP")
+Rel(ingA, commA, "HTTP")
+Rel(ingA, adA, "HTTP")
+Rel(feedA, redisA, "RESP")
+Rel(feedA, postA, "HTTP/gRPC")
+Rel(feedA, commA, "HTTP")
+Rel(feedA, adA, "HTTP")
+Rel(postA, postdbA, "PostgreSQL")
+Rel(postA, commA, "HTTP authorization")
+Rel(commA, commdbA, "PostgreSQL")
+Rel(adA, addbA, "PostgreSQL")
+Rel(postdbA, dbB, "Cross-region WAL/read replication", "Private")
+Rel(postdbA, dbC, "Cross-region WAL/read replication", "Private")
+Rel(commdbA, dbB, "Cross-region WAL/read replication", "Private")
+Rel(commdbA, dbC, "Cross-region WAL/read replication", "Private")
+Rel(addbA, dbB, "Cross-region WAL/read replication", "Private")
+Rel(addbA, dbC, "Cross-region WAL/read replication", "Private")
+Rel(ingB, appsB, "HTTP")
+Rel(ingC, appsC, "HTTP")
+Rel(appsB, redisB, "RESP")
+Rel(appsC, redisC, "RESP")
+Rel(appsB, dbB, "Read locally; writes via VPC peering to primary")
+Rel(appsC, dbC, "Read locally; writes via VPC peering to primary")
+Rel(appsB, postdbA, "Post writes over private peering")
+Rel(appsB, commdbA, "Community writes over private peering")
+Rel(appsB, addbA, "Ad writes over private peering")
+Rel(appsC, postdbA, "Post writes over private peering")
+Rel(appsC, commdbA, "Community writes over private peering")
+Rel(appsC, addbA, "Ad writes over private peering")
+@enduml

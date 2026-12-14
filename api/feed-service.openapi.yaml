@@ -1,0 +1,72 @@
+openapi: 3.0.3
+info:
+  title: feed-service API
+  version: 1.0.0
+servers:
+  - url: http://feed-service:8080
+paths:
+  /feed:
+    get:
+      operationId: GetFeed
+      x-scenarios: [US-01a]
+      parameters:
+        - in: query
+          name: userId
+          required: true
+          schema: {type: string, minLength: 1}
+        - in: query
+          name: pageToken
+          required: false
+          schema: {type: string}
+      responses:
+        '200':
+          description: Feed page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedPage'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/DependencyUnavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+components:
+  schemas:
+    FeedPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PostSummary'}
+        nextPageToken: {type: string, nullable: true}
+    PostSummary:
+      type: object
+      required: [postId, title, score]
+      properties:
+        postId: {type: string}
+        title: {type: string}
+        score: {type: integer, format: int64}
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
+  responses:
+    BadRequest:
+      description: Invalid query parameters
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unauthorized:
+      description: Missing or invalid access token
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    TooManyRequests:
+      description: Rate limit exceeded; retry according to Retry-After
+      headers: {Retry-After: {schema: {type: integer}}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    DependencyUnavailable:
+      description: Required dependency unavailable
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Timeout:
+      description: Dependency timeout
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
