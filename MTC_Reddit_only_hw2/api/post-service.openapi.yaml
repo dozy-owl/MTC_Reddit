@@ -1,0 +1,193 @@
+openapi: 3.0.3
+info:
+  title: post-service HTTP API
+  version: 1.0.0
+servers:
+  - url: http://post-service:8080
+paths:
+  /posts/{postId}:
+    get:
+      operationId: GetPost
+      x-scenarios: [US-01b]
+      parameters:
+        - in: path
+          name: postId
+          required: true
+          schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: Post and comments
+          content: {application/json: {schema: {$ref: '#/components/schemas/PostDetails'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+    delete:
+      operationId: RemovePost
+      x-scenarios: [US-04]
+      parameters:
+        - in: path
+          name: postId
+          required: true
+          schema: {type: string, minLength: 1}
+        - in: header
+          name: X-Moderation-Reason
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 1000}
+      responses:
+        '204': {description: Post soft-deleted; repeated request has no additional effect}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /posts/{postId}/vote:
+    post:
+      operationId: CastVote
+      x-scenarios: [US-01c]
+      parameters:
+        - in: path
+          name: postId
+          required: true
+          schema: {type: string, minLength: 1}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/VoteRequest'}}}
+      responses:
+        '200':
+          description: Vote upserted; repeating the same user/post/value is idempotent
+          content: {application/json: {schema: {$ref: '#/components/schemas/VoteResult'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /posts/{postId}/comments:
+    post:
+      operationId: CreateComment
+      x-scenarios: [US-02]
+      parameters:
+        - in: path
+          name: postId
+          required: true
+          schema: {type: string, minLength: 1}
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateCommentRequest'}}}
+      responses:
+        '201':
+          description: Comment created
+          content: {application/json: {schema: {$ref: '#/components/schemas/Comment'}}}
+        '200':
+          description: Previously stored result returned for repeated key and identical body
+          content: {application/json: {schema: {$ref: '#/components/schemas/Comment'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: Idempotency-Key was already used with a different request body}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /comments/{commentId}:
+    delete:
+      operationId: RemoveComment
+      x-scenarios: [US-04]
+      parameters:
+        - in: path
+          name: commentId
+          required: true
+          schema: {type: string, minLength: 1}
+        - in: header
+          name: X-Moderation-Reason
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 1000}
+      responses:
+        '204': {description: Comment soft-deleted; repeated request has no additional effect}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+components:
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
+    PostDetails:
+      type: object
+      required: [postId, title, body, score, comments]
+      properties:
+        postId: {type: string}
+        title: {type: string}
+        body: {type: string}
+        score: {type: integer, format: int64}
+        comments:
+          type: array
+          items: {$ref: '#/components/schemas/Comment'}
+    VoteRequest:
+      type: object
+      required: [userId, value]
+      properties:
+        userId: {type: string}
+        value: {type: integer, enum: [-1, 1]}
+    VoteResult:
+      type: object
+      required: [postId, userId, value, score]
+      properties:
+        postId: {type: string}
+        userId: {type: string}
+        value: {type: integer, enum: [-1, 1]}
+        score: {type: integer, format: int64}
+    CreateCommentRequest:
+      type: object
+      required: [userId, body]
+      properties:
+        userId: {type: string}
+        body: {type: string, minLength: 1, maxLength: 10000}
+    Comment:
+      type: object
+      required: [commentId, postId, userId, body, createdAt]
+      properties:
+        commentId: {type: string}
+        postId: {type: string}
+        userId: {type: string}
+        body: {type: string}
+        createdAt: {type: string, format: date-time}
+  responses:
+    BadRequest:
+      description: Invalid request
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unauthorized:
+      description: Missing or invalid access token
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Forbidden:
+      description: Caller lacks required permission
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    NotFound:
+      description: Resource not found
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unprocessable:
+      description: Request body failed semantic validation
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers: {Retry-After: {schema: {type: integer}}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unavailable:
+      description: Dependency unavailable
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Timeout:
+      description: Dependency timeout
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
