@@ -8,13 +8,14 @@ command -v kubeconform >/dev/null || { echo "kubeconform is required"; exit 1; }
 command -v terraform >/dev/null || { echo "terraform is required"; exit 1; }
 
 for chart in "$ROOT"/deploy/*; do
-  [ -d "$chart" ] || continue
+  [ -f "$chart/Chart.yaml" ] || continue
   for env in dev prod; do
     values="$chart/values-$env.yaml"
     echo "Checking $(basename "$chart") / $env"
     helm lint "$chart" -f "$values"
     helm template "$(basename "$chart")" "$chart" -f "$values" |
-      kubeconform -strict -ignore-missing-schemas -kubernetes-version "$K8S_VERSION"
+      kubeconform -strict -kubernetes-version "$K8S_VERSION" -schema-location default \
+        -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
   done
 done
 
@@ -52,5 +53,7 @@ for env in dev prod; do
   grep -q 'kind: Prometheus' /tmp/monitoring-"$env".yaml || { echo "Prometheus resource missing ($env)"; exit 1; }
   grep -q 'kube-prometheus-operator' /tmp/monitoring-"$env".yaml || { echo "Prometheus Operator release resources missing ($env)"; exit 1; }
 done
+
+bash "$ROOT/scripts/check-ops.sh"
 
 echo "All local checks completed. No cloud resources were created."

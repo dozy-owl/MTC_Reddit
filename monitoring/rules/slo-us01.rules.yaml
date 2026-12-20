@@ -1,0 +1,45 @@
+# Recording rules SLI сценария US-01 (лента, пост, голос) по метрикам входного шлюза.
+# Окно SLO - скользящие 30 суток (ДЗ#2, раздел 8). Трафик сценария выделяется меткой scenario = имя маршрута VirtualService
+# (US-01a-getFeed, US-01b-getPost, US-01c-castVote), см. deploy/ingress/templates/telemetry.yaml.
+groups:
+  # Короткие окна для burn-rate алертов.
+  - name: sli-us01-short-windows
+    interval: 30s
+    rules:
+      - record: slo:us01_availability_bad_ratio:rate5m
+        expr: |
+          sum(rate(istio_requests_total{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*", response_code=~"5..|0"}[5m]))
+          /
+          sum(rate(istio_requests_total{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*"}[5m]))
+      - record: slo:us01_availability_bad_ratio:rate1h
+        expr: |
+          sum(rate(istio_requests_total{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*", response_code=~"5..|0"}[1h]))
+          /
+          sum(rate(istio_requests_total{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*"}[1h]))
+      - record: slo:us01_latency_p99_500ms_slow_ratio:rate5m
+        expr: |
+          1 -
+          sum(rate(istio_request_duration_milliseconds_bucket{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*", le="500"}[5m]))
+          /
+          sum(rate(istio_request_duration_milliseconds_count{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*"}[5m]))
+      - record: slo:us01_latency_p99_500ms_slow_ratio:rate1h
+        expr: |
+          1 -
+          sum(rate(istio_request_duration_milliseconds_bucket{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*", le="500"}[1h]))
+          /
+          sum(rate(istio_request_duration_milliseconds_count{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*"}[1h]))
+  # Полное окно SLO: доля плохих событий за 30 суток. Тяжёлый запрос: вычисляется раз в 5 минут.
+  - name: sli-us01-slo-window
+    interval: 5m
+    rules:
+      - record: slo:us01_availability_bad_ratio:30d
+        expr: |
+          sum(increase(istio_requests_total{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*", response_code=~"5..|0"}[30d]))
+          /
+          sum(increase(istio_requests_total{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*"}[30d]))
+      - record: slo:us01_latency_p99_500ms_slow_ratio:30d
+        expr: |
+          1 -
+          sum(increase(istio_request_duration_milliseconds_bucket{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*", le="500"}[30d]))
+          /
+          sum(increase(istio_request_duration_milliseconds_count{reporter="source", source_workload="istio-ingress", source_workload_namespace="istio-ingress", scenario=~"US-01.*"}[30d]))

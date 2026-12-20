@@ -1,0 +1,23 @@
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: {{ .Values.pool.host }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  host: {{ printf "%s.%s.svc.cluster.local" .Values.pool.host .Release.Namespace }}
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+    loadBalancer:
+      simple: {{ .Values.pool.loadBalancer }}
+    connectionPool:
+      tcp:
+        maxConnections: {{ .Values.pool.tcp.maxConnections }}
+      http:
+        http1MaxPendingRequests: {{ .Values.pool.http.http1MaxPendingRequests }}
+        http2MaxRequests: {{ .Values.pool.http.http2MaxRequests }}
+    outlierDetection:
+      consecutive5xxErrors: {{ .Values.pool.outlier.consecutive5xxErrors }}
+      interval: {{ .Values.pool.outlier.interval }}
+      baseEjectionTime: {{ .Values.pool.outlier.baseEjectionTime }}
+      maxEjectionPercent: {{ .Values.pool.outlier.maxEjectionPercent }}

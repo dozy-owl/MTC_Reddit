@@ -1,0 +1,59 @@
+# prod: закреплён на теге релиза (меняется только PR с новым тегом); selfHeal возвращает ручные правки в кластере к Git; prune выключен: удаление ресурса, убранного из Git, выполняется осознанным ручным sync с prune.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: reddit-prod
+  namespace: argocd
+spec:
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - {component: feed-service,      path: deploy/feed-service,      namespace: reddit,        createNamespace: "true"}
+                - {component: post-service,      path: deploy/post-service,      namespace: reddit,        createNamespace: "true"}
+                - {component: community-service, path: deploy/community-service, namespace: reddit,        createNamespace: "true"}
+                - {component: ad-service,        path: deploy/ad-service,        namespace: reddit,        createNamespace: "true"}
+                - {component: mesh,              path: deploy/mesh,              namespace: reddit,        createNamespace: "true"}
+                - {component: ingress,           path: deploy/ingress,           namespace: istio-ingress, createNamespace: "false"}
+                - {component: monitoring,        path: monitoring,               namespace: monitoring,    createNamespace: "false"}
+          - list:
+              elements:
+                - {cluster: prod-use1, server: https://prod-use1.k8s.example.internal}
+                - {cluster: prod-usw2, server: https://prod-usw2.k8s.example.internal}
+                - {cluster: prod-euw1, server: https://prod-euw1.k8s.example.internal}
+  template:
+    metadata:
+      name: "{{component}}-{{cluster}}"
+      namespace: argocd
+    spec:
+      project: reddit-prod
+      source:
+        repoURL: https://github.com/dozy-owl/MTC_Reddit.git
+        targetRevision: v4.0.0
+        path: "{{path}}"
+        helm:
+          releaseName: "{{component}}"
+          valueFiles:
+            - values-prod.yaml
+      destination:
+        server: "{{server}}"
+        namespace: "{{namespace}}"
+      # HPA владеет числом реплик: чарты не задают spec.replicas при autoscaling.enabled, а Argo CD дополнительно игнорирует его при diff и sync
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/replicas
+      syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace={{createNamespace}}
+          - ServerSideApply=true
+          - RespectIgnoreDifferences=true
+          - PruneLast=true
+        retry:
+          limit: 3
+          backoff: {duration: 30s, factor: 2, maxDuration: 5m}

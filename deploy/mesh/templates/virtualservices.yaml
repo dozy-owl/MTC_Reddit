@@ -1,0 +1,33 @@
+# Связи шлюз -> сервис (2, 3a-3e, 4a-4c, 5a-5b).
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: public-api
+  namespace: {{ .Release.Namespace }}
+spec:
+  hosts:
+    {{- toYaml .Values.gateway.hosts | nindent 4 }}
+  gateways:
+    - {{ .Values.gateway.ref }}
+  http:
+    {{- range .Values.publicRoutes }}
+    {{- include "mesh.route" (dict "r" . "ns" $.Release.Namespace) | nindent 4 }}
+    {{- end }}
+{{- range $host, $routes := .Values.internalRoutes }}
+---
+# Связи сервис -> {{ $host }} внутри mesh.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ $host }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  hosts:
+    - {{ printf "%s.%s.svc.cluster.local" $host $.Release.Namespace }}
+  gateways:
+    - mesh
+  http:
+    {{- range $routes }}
+    {{- include "mesh.route" (dict "r" . "host" $host "ns" $.Release.Namespace) | nindent 4 }}
+    {{- end }}
+{{- end }}

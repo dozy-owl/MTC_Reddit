@@ -1,0 +1,12 @@
+# Gateway выбирает входной шлюз ДЗ#3: Helm-релиз istio-ingress (infra/platform/main.tf) с меткой istio=ingress.
+gatewaySelector:
+  istio: ingress
+hosts:
+  - "reddit/*"                 # <namespace с VirtualService>/<host>
+tls:
+  enabled: false
+  credentialName: reddit-api-tls   # Secret в istio-ingress; в Git не хранится
+# Метка scenario в метриках шлюза = имя маршрута VirtualService (deploy/mesh: publicRoutes[].name)
+scenarioLabel:
+  enabled: true
+  expression: xds.route_name

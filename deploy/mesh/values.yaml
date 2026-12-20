@@ -1,0 +1,80 @@
+# Единый источник чисел для MAPPING (docs/4-operations.md): значения берутся из BUDGET/CONTRACTS (docs/2-architecture.md §7.1, §5).
+# retries.attempts = n - 1, где n - число попыток из BUDGET; timeout = n*t + (n-1)*p (общий таймаут запроса с учётом повторов).
+gateway:
+  ref: istio-ingress/reddit-gateway   # <namespace>/<имя Gateway> из deploy/ingress
+  hosts: ["*"]
+
+# Метрики приложений слушают отдельный порт; только для него разрешён plaintext (PeerAuthentication.portLevelMtls).
+mtls:
+  metricsPort: 9090
+
+# Связи Envoy-шлюз -> сервис (VirtualService public-api, привязан к Gateway). Имя маршрута = значение метки scenario в метриках шлюза.
+publicRoutes:
+  - {link: "2",  name: US-01a-getFeed,        host: feed-service,      port: 8080, methods: [GET],    uri: {exact: /feed},                                   timeout: 380ms, attempts: 0}
+  - {link: "3a", name: US-01b-getPost,        host: post-service,      port: 8080, methods: [GET],    uri: {regex: '^/posts/[^/]+$'},                       timeout: 350ms, attempts: 0}
+  - {link: "3b", name: US-01c-castVote,       host: post-service,      port: 8080, methods: [POST],   uri: {regex: '^/posts/[^/]+/vote$'},                   timeout: 300ms, attempts: 0}
+  - {link: "3c", name: US-02-createComment,   host: post-service,      port: 8080, methods: [POST],   uri: {regex: '^/posts/[^/]+/comments$'},               timeout: 620ms, attempts: 0}
+  - {link: "3d", name: US-04-removePost,      host: post-service,      port: 8080, methods: [DELETE], uri: {regex: '^/posts/[^/]+$'},                       timeout: 655ms, attempts: 0}
+  - {link: "3e", name: US-04-removeComment,   host: post-service,      port: 8080, methods: [DELETE], uri: {regex: '^/comments/[^/]+$'},                    timeout: 655ms, attempts: 0}
+  - {link: "4a", name: US-03a-createCommunity, host: community-service, port: 8080, methods: [POST],   uri: {exact: /communities},                            timeout: 550ms, attempts: 0}
+  - {link: "4b", name: US-03b-updateCommunity, host: community-service, port: 8080, methods: [PATCH],  uri: {regex: '^/communities/[^/]+$'},                 timeout: 550ms, attempts: 0}
+  - {link: "4c", name: US-03b-addModerator,   host: community-service, port: 8080, methods: [POST],   uri: {regex: '^/communities/[^/]+/moderators$'},       timeout: 550ms, attempts: 0}
+  - {link: "5a", name: US-05-createCampaign,  host: ad-service,        port: 8080, methods: [POST],   uri: {exact: /campaigns},                              timeout: 650ms, attempts: 0}
+  - {link: "5b", name: US-05-promoteCampaign, host: ad-service,        port: 8080, methods: [POST],   uri: {regex: '^/campaigns/[^/]+/promote$'},            timeout: 650ms, attempts: 0}
+
+# Связи сервис -> сервис внутри mesh (VirtualService <host>, gateways: mesh). Группируются по вызываемому сервису.
+internalRoutes:
+  community-service:
+    - link: "8"
+      name: L8-ListSubscriptions
+      port: 8080
+      methods: [GET]
+      uri: {regex: '^/users/[^/]+/subscriptions$'}
+      timeout: 190ms            # 2 x 90 + 10
+      attempts: 1
+      perTryTimeout: 90ms
+      backoff: 10ms
+      retryOn: gateway-error,connect-failure,refused-stream
+    - link: "13"
+      name: L13-CheckModerator
+      port: 8080
+      methods: [GET]
+      uri: {regex: '^/internal/moderators/[^/]+/[^/]+$'}
+      timeout: 270ms            # 2 x 130 + 10
+      attempts: 1
+      perTryTimeout: 130ms
+      backoff: 10ms
+      retryOn: gateway-error,connect-failure,refused-stream
+  post-service:
+    - link: "9a"
+      name: L9a-BatchGetPosts
+      port: 9000
+      uri: {prefix: /reddit.post.v1.PostService/BatchGetPosts}
+      timeout: 200ms            # 1 x 200
+      attempts: 0
+  ad-service:
+    - link: "10"
+      name: L10-GetAds
+      port: 8080
+      methods: [GET]
+      uri: {exact: /ads}
+      timeout: 270ms            # 2 x 130 + 10
+      attempts: 1
+      perTryTimeout: 130ms
+      backoff: 10ms
+      retryOn: gateway-error,connect-failure,refused-stream
+
+# DestinationRule для одного сервиса: post-service (смешанная нагрузка: HTTP от шлюза и gRPC от feed-service).
+pool:
+  host: post-service
+  loadBalancer: LEAST_REQUEST
+  tcp:
+    maxConnections: 200
+  http:
+    http1MaxPendingRequests: 100
+    http2MaxRequests: 200
+  outlier:
+    consecutive5xxErrors: 5
+    interval: 10s
+    baseEjectionTime: 30s
+    maxEjectionPercent: 30

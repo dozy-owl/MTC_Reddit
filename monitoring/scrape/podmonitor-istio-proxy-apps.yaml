@@ -1,0 +1,20 @@
+# Метрики контейнеров istio-proxy в подах приложений (Envoy, порт 15090 вне перехвата iptables, не требует mTLS).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: reddit-istio-proxy
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [reddit]
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: reddit
+  podMetricsEndpoints:
+    - port: http-envoy-prom
+      path: /stats/prometheus
+      scheme: http
+      interval: 30s
+      scrapeTimeout: 10s

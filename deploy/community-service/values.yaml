@@ -1,5 +1,6 @@
 metrics:
   enabled: true
+  port: 9090
   path: /metrics
 existingSecret: reddit-app-secrets
 replicaCount: 2

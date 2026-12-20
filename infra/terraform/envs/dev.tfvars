@@ -1,9 +1,9 @@
-environment = "dev"
-project = "mtc-reddit"
-primary_region = "us-east-1"
-node_instance_type = "t3.xlarge"
-node_desired = 1
-db_instance_class = "db.t4g.small"
-db_storage_gb = 50
+environment             = "dev"
+project                 = "mtc-reddit"
+primary_region          = "us-east-1"
+node_instance_type      = "t3.xlarge"
+node_desired            = 1
+db_instance_class       = "db.t4g.small"
+db_storage_gb           = 50
 community_db_storage_gb = 20
-ad_db_storage_gb = 20
+ad_db_storage_gb        = 20

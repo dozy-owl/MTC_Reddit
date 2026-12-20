@@ -5,8 +5,11 @@ metadata:
   labels:
     app.kubernetes.io/name: {{ include "post-service.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/part-of: reddit
 spec:
+  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "post-service.name" . }}
@@ -16,9 +19,11 @@ spec:
       labels:
         app.kubernetes.io/name: {{ include "post-service.name" . }}
         app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/part-of: reddit
       annotations:
         sidecar.istio.io/inject: "true"
         proxy.istio.io/config: '{"holdApplicationUntilProxyStarts": true, "terminationDrainDuration": "30s"}'
+        prometheus.istio.io/merge-metrics: "false"
     spec:
       terminationGracePeriodSeconds: 45
       containers:
@@ -29,16 +34,36 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
+            {{- if .Values.grpc.enabled }}
+            - name: grpc
+              containerPort: {{ .Values.grpc.port }}
+              protocol: TCP
+            {{- end }}
+            {{- if .Values.metrics.enabled }}
+            - name: http-metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+            {{- end }}
           env:
-            - name: LOG_LEVEL
-              value: {{ .Values.env.LOG_LEVEL | quote }}
-            - name: PORT
-              value: {{ .Values.env.PORT | quote }}
-          {{ if .Values.existingSecret }}
+            {{- range $k, $v := .Values.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+            {{- if .Values.grpc.enabled }}
+            - name: GRPC_PORT
+              value: {{ .Values.grpc.port | quote }}
+            {{- end }}
+            {{- if .Values.metrics.enabled }}
+            - name: METRICS_PORT
+              value: {{ .Values.metrics.port | quote }}
+            - name: METRICS_PATH
+              value: {{ .Values.metrics.path | quote }}
+            {{- end }}
+          {{- if .Values.existingSecret }}
           envFrom:
             - secretRef:
                 name: {{ .Values.existingSecret }}
-          {{ end }}
+          {{- end }}
           startupProbe:
             httpGet:
               path: /healthz

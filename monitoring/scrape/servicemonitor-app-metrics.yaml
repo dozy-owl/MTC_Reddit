@@ -1,0 +1,20 @@
+# Метрики приложений feed/post/community/ad: отдельный порт http-metrics (9090), PeerAuthentication разрешает на нём plaintext.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: reddit-app-metrics
+  namespace: monitoring
+  labels:
+    release: monitoring            # Prometheus выбирает ресурсы по serviceMonitorSelector release=monitoring
+spec:
+  namespaceSelector:
+    matchNames: [reddit]
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: reddit
+  endpoints:
+    - port: http-metrics
+      path: /metrics
+      scheme: http
+      interval: 30s
+      scrapeTimeout: 10s

@@ -1,4 +1,4 @@
-# Reddit — ДЗ №2: C4 Container и трассировка сценариев
+# Reddit — ДЗ 2: C4 Container и трассировка сценариев
 
 ## 1. C4, уровень 2 (Container)
 
@@ -22,9 +22,9 @@ flowchart TB
 
   users -->|1| gw
   gw -->|2| feed
-   gw -->|"3a, 3b, 3c, 3d, 3e"| post
-  gw -->|"4a, 4b, 4c"| community
-  gw -->|"5a, 5b"| ad
+  gw -->|"3a–3e"| post
+  gw -->|"4a–4c"| community
+  gw -->|5| ad
   gw -.->|6| idp
   feed -->|7a| redis
   feed -.->|7b| redis
@@ -50,19 +50,21 @@ flowchart TB
   community -->|14f CheckOwner| communitydb
   ad -->|15a| redis
   ad -.->|15b| redis
-  ad -->|"16a, 16b, 16c"| addb
+  ad -->|16a SelectCampaigns| addb
+  ad -->|16b CreateCampaign| addb
+  ad -->|16c PromoteCampaign| addb
   postdb -.->|17| replicas
   communitydb -.->|18| replicas
   addb -.->|19| replicas
-  gw -.->|"20a"| prom
-  feed -.->|"20b"| prom
-  post -.->|"20c"| prom
-  community -.->|"20d"| prom
-  ad -.->|"20e"| prom
-  redis -.->|"20f"| prom
-  postdb -.->|"20g"| prom
-  communitydb -.->|"20h"| prom
-  addb -.->|"20i"| prom
+  gw -. metrics .-> prom
+  feed -. metrics .-> prom
+  post -. metrics .-> prom
+  community -. metrics .-> prom
+  ad -. metrics .-> prom
+  redis -. metrics .-> prom
+  postdb -. metrics .-> prom
+  communitydb -. metrics .-> prom
+  addb -. metrics .-> prom
 ```
 
 ### Контейнеры и ответственность
@@ -86,16 +88,11 @@ flowchart TB
 - Связь 6 используется для обновления ключей JWKS от Identity Provider; проверка JWT на обычном запросе выполняется шлюзом по локально закэшированным ключам.
 - Связи 17–19 — репликация данных в другие регионы.
 - Redis используется как кэш; основное постоянное хранение выполняется в PostgreSQL.
-- Идентификаторы пользователя (userId, ownerId, advertiserId, moderatorUserId текущего пользователя) берутся из JWT subject claim; тело запроса и query-параметры их не содержат. JWT проверяется на Envoy.
-
-
----
-
-# Дополнение ДЗ №2: контракты, нагрузка, задержки и SLO
+- Идентификатор текущего пользователя (userId, ownerId, advertiserId, moderatorId) берётся из sub проверенного JWT. Эти поля не принимаются от клиента в body/query. moderatorUserId в AddModerator — идентификатор целевого пользователя, которого назначают модератором.
 
 ## 3. Исходный workload и допущения
 
-Количественный workload задан в ДЗ №1: 10 млн DAU, 184 045 000 операций/сутки, 2 130,15 среднего RPS и 6 390,45 пикового RPS. Это расчётная модель, а не измеренная production-статистика. В ДЗ №2 используются те же исходные значения без повторного расчёта сценариев.
+Количественный workload задан в 1-requirements.md.
 
 | Сценарий/операция | Операций/сутки | Средний RPS | Пиковый RPS | Запрос + ответ |
 |---|---:|---:|---:|---:|
@@ -106,19 +103,19 @@ flowchart TB
 | US-03a createCommunity | 5 000 | 0.058 | 0.174 | 2 + 1 КБ |
 | US-03b updateCommunity / appointModerator | 20 000 | 0.231 | 0.694 | 2 + 1 / 0.5 + 0.5 КБ |
 | US-04 removePost / removeComment | 1 000 000 | 11.57 | 34.72 | 0.3 + 0.3 КБ |
-| US-05 createCampaign | 20 000 | 0.231 | 0.694 | 2 + 2 КБ |
+| US-05 createCampaign / promoteCampaign | 20 000 | 0.231 | 0.694 | 2 + 2 КБ |
 
-Коэффициент пика 3 и cache hit ratio (feed 80%, getPost 95%, post summary in feed 99%, ads 95%) — проектные допущения для расчёта, подлежащие проверке нагрузочным тестом; TTL 60 секунд. Страница ленты содержит 25 постов. Контрольная сумма из ДЗ1: 184 045 000 операций/сутки = 2 130,15 RPS в среднем и 6 390,45 RPS в пик. В модели предполагается один входной запрос на одну операцию workload; fan-out внутренних вызовов рассчитывается отдельно и не прибавляется к входному RPS. В этой модели нет отдельного пользовательского RPS для создания поста, подписки/отписки и поиска: если эти операции входят в обязательный scope ДЗ1, их нужно добавить в workload и пересчитать связи/хранилища до сдачи. Новые данные: посты 3 ГБ/сутки, комментарии 1.5 ГБ/сутки, голоса 1.2 ГБ/сутки; всего 5.7 ГБ/сутки, около 2.1 ТБ/год без учёта индексов и репликации.
+Коэффициент пика 3 и cache hit ratio (feed 80%, getPost 95%, post summary in feed 99%, ads 95%) — проектные допущения для расчёта, подлежащие проверке нагрузочным тестом; TTL 60 секунд. Страница ленты содержит 25 постов. Контрольная сумма из ДЗ1: 184 045 000 операций/сутки = 2 130,15 RPS в среднем и 6 390,45 RPS в пик. В модели предполагается один входной запрос на одну операцию workload; fan-out внутренних вызовов рассчитывается отдельно и не прибавляется к входному RPS. Отдельные пользовательские операции поиска и подписки/отписки не включены в workload и API этой архитектуры; ListSubscriptions — внутреннее чтение подписок при формировании ленты. Создание 1 млн постов/сутки учитывается в оценке хранения и durability из ДЗ1, но не добавляется к workload пяти базовых сценариев. Новые данные: посты 3 ГБ/сутки, комментарии 1.5 ГБ/сутки, голоса 1.2 ГБ/сутки; всего 5.7 ГБ/сутки, около 2.1 ТБ/год без учёта индексов и репликации.
 
 ## 4. TRACE — трассировка сценариев
 
-Номера связей соответствуют C4 Container. Отдельные связи в одном шаге означают параллельные вызовы; последовательные вызовы записываются отдельными шагами. Спецификации: [feed-service.openapi.yaml](../api/feed-service.openapi.yaml), [post-service.openapi.yaml](../api/post-service.openapi.yaml), [post-service.proto](../api/post-service.proto), [community-service.openapi.yaml](../api/community-service.openapi.yaml), [ad-service.openapi.yaml](../api/ad-service.openapi.yaml); SQL: [post-db.sql](../db/post-db.sql), [community-db.sql](../db/community-db.sql), [ad-db.sql](../db/ad-db.sql); [Redis](../db/redis.md).
+Отдельные связи в одном шаге означают параллельные вызовы; последовательные вызовы записываются отдельными шагами. Спецификации: [feed-service.openapi.yaml](../api/feed-service.openapi.yaml), [post-service.openapi.yaml](../api/post-service.openapi.yaml), [post-service.proto](../api/post-service.proto), [community-service.openapi.yaml](../api/community-service.openapi.yaml), [ad-service.openapi.yaml](../api/ad-service.openapi.yaml); SQL: [post-db.sql](../db/post-db.sql), [community-db.sql](../db/community-db.sql), [ad-db.sql](../db/ad-db.sql); [Redis](../db/redis.md).
 
 ### US-01a — загрузка ленты
 
 | Шаг | Связь | Операция | Данные |
 |---|---|---|---|
-| 1 | 1 | HTTPS GET /feed на Envoy | JWT, userId, pageToken |
+| 1 | 1 | HTTPS GET /feed на Envoy | JWT; userId извлекается из проверенного JWT subject; pageToken |
 | 2 | 2 | GetFeed в feed-service | userId, pageToken |
 | 3 | 7a | Redis GET feed key | hit/miss; TTL 60 s; при hit payload около 41 КБ |
 | 4 | 8, 9a, 10 | При miss: ListSubscriptions, BatchGetPosts и GetAds | три независимые ветви запускаются параллельно |
@@ -138,8 +135,7 @@ flowchart TB
 | 1 | 1 | HTTPS GET /posts/{id} | JWT, postId |
 | 2 | 3a | GetPost | postId |
 | 3 | 11a | Redis GET post:{id} | hit/miss |
-| 4 | 12a | SelectPost | только при 5% cache miss поста |
-| 4 | 12b | SelectComments | на каждый getPost; параллельно с 12a при miss |
+| 4 | 12a и 12b | SELECT post и SELECT comments | параллельно при cache miss поста; комментарии загружаются отдельно |
 | 5 | 1 | Ответ клиенту | post + comments |
 | 6 | 11c | Redis SET post | заполнение кэша после ответа, best effort |
 
@@ -147,7 +143,7 @@ flowchart TB
 
 | Шаг | Связь | Операция | Данные |
 |---|---|---|---|
-| 1 | 1 | HTTPS POST /posts/{id}/vote | JWT, vote, idempotency semantics |
+| 1 | 1 | HTTPS POST /posts/{id}/vote | JWT; userId извлекается из проверенного JWT subject; vote, idempotency semantics |
 | 2 | 3b | CastVote | userId, postId, vote |
 | 3 | 12d | UPSERT vote / update score | запись в primary DB |
 | 4 | 1 | Ответ клиенту | vote result |
@@ -156,25 +152,26 @@ flowchart TB
 
 | Шаг | Связь | Операция | Данные |
 |---|---|---|---|
-| 1 | 1 | HTTPS POST /posts/{id}/comments на Envoy | JWT, body, Idempotency-Key |
+| 1 | 1 | HTTPS POST /posts/{id}/comments на Envoy | JWT; userId извлекается из проверенного JWT subject; body, Idempotency-Key |
 | 2 | 3c | CreateComment в post-service | передача body и Idempotency-Key |
-| 3 | 12c (включая 12g) | CreateComment в одной транзакции: 12g — SELECT idempotency_keys по ключу; если ключ есть и request_hash совпал — вернуть сохранённый ответ; если hash другой — 409; если ключа нет — 12c: INSERT idempotency_keys → INSERT comments → UPDATE posts.comment_count → проверка rowcount = 1, иначе rollback. Успешный путь: 2 SQL-вызова (SELECT + INSERT-блок). Конкурентный конфликт: 3-е обращение — повторный SELECT отдельным statement после ON CONFLICT DO NOTHING. | см. db/post-queries.sql |
+| 3 | 12g | CheckIdempotency | SQL SELECT внутри транзакции 12c; поиск результата по ключу |
+| 4 | 12c | CreateComment | если ключ найден — вернуть прежний результат; если ключ новый — INSERT comment и обновление comment_count в той же транзакции |
 | 5 | 1 | Ответ клиенту | commentId; повтор с тем же ключом возвращает прежний результат |
 
 ### US-03 — управление сообществом
 
-Ниже три самостоятельных варианта запроса, а не одна обязательная последовательность: создание сообщества, изменение его настроек и назначение модератора.
+3 независимых действия: создание сообщества, изменение его настроек и назначение модератора.
 
 | Шаг | Связь | Операция | Данные |
 |---|---|---|---|
-| 1 | 1 | HTTPS POST /communities на Envoy | JWT, name, title, description |
+| 1 | 1 | HTTPS POST /communities на Envoy | JWT; ownerId извлекается из проверенного JWT subject; name, title, description |
 | 2 | 4a | CreateCommunity в community-service | валидация и передача данных |
 | 3 | 14b | CreateCommunity | INSERT community + owner membership в одной транзакции |
-| 4 | 1 | HTTPS PATCH /communities/{id} на Envoy | JWT, title/rules |
+| 4 | 1 | HTTPS PATCH /communities/{id} на Envoy | JWT; ownerId извлекается из проверенного JWT subject; title/rules |
 | 5 | 4b | UpdateCommunity в community-service | запрос изменения |
 | 6 | 14f | CheckOwner | проверка владельца до изменения |
 | 7 | 14c | UpdateCommunity | UPDATE community после успешной проверки |
-| 8 | 1 | HTTPS POST /communities/{id}/moderators на Envoy | JWT, moderatorUserId |
+| 8 | 1 | HTTPS POST /communities/{id}/moderators на Envoy | JWT; ownerId извлекается из проверенного JWT subject; moderatorUserId — ID назначаемого пользователя в body |
 | 9 | 4c | AddModerator в community-service | запрос назначения |
 | 10 | 14f | CheckOwner | проверка владельца до изменения |
 | 11 | 14d | AddModerator | INSERT membership после успешной проверки |
@@ -183,7 +180,7 @@ flowchart TB
 
 | Шаг | Связь | Операция | Данные |
 |---|---|---|---|
-| 1 | 1 | HTTPS DELETE /posts/{id} или /comments/{id} на Envoy | JWT, moderatorId, reason |
+| 1 | 1 | HTTPS DELETE /posts/{id} или /comments/{id} на Envoy | JWT; moderatorId (текущий актор) извлекается из проверенного JWT subject; reason |
 | 2 | 3d/3e | RemovePost / RemoveComment в post-service | передача команды удаления |
 | 3 | 13 | CheckModerator в community-service | проверка полномочий модератора |
 | 4 | 14e | CheckModerator в community-db | чтение роли/членства |
@@ -193,7 +190,7 @@ flowchart TB
 
 ### US-05 — реклама
 
-Создание и продвижение кампании — две самостоятельные операции. Они не обязаны выполняться в одном запросе или непосредственно друг за другом.
+Создание и продвижение кампании (не зависят друг от друга)
 
 | Шаг | Связь | Операция | Данные |
 |---|---|---|---|
@@ -201,11 +198,8 @@ flowchart TB
 | 2a | 16b | CreateCampaign | INSERT campaign и запись Idempotency-Key в одной транзакции |
 | 3a | 1 | Ответ 201/200 | campaignId, status |
 | 1b | 1, 5 | POST /campaigns/{id}/promote | отдельный запрос продвижения |
-| 2b | 16b | PromoteCampaign | UPDATE is_promoted=true; повтор устанавливает то же конечное состояние |
+| 2b | 16c | PromoteCampaign | UPDATE is_promoted=true; повтор устанавливает то же конечное состояние |
 | 3b | 1 | Ответ 200 | campaignId, isPromoted=true |
-
-
-Запись idempotency_keys и создание сущности выполняются в одной транзакции; при ошибке любой операции (включая UPDATE posts с rowcount != 1) транзакция откатывается, ключ не фиксируется. Конкурентный запрос блокируется на уникальном индексе до завершения первого; после коммита первого запроса второй отдельным SQL statement читает сохранённый результат и сравнивает request_hash. Обработка рассчитана на READ COMMITTED; для других уровней изоляции — обработка serialization failure.
 
 ## 5. CONTRACTS
 
@@ -220,8 +214,8 @@ flowchart TB
 | 4a | Envoy → community-service | HTTP sync | CreateCommunity | да, уникальный slug + idempotency key | timeout, 503 с тем же ключом | 400, 401, 403, 409, 422 |
 | 4b | Envoy → community-service | HTTP sync | UpdateCommunity | да, конечное состояние | timeout, 503 | 400, 401, 403, 404, 409 |
 | 4c | Envoy → community-service | HTTP sync | AddModerator | да, уникальная пара community/user | timeout, 503 | 400, 401, 403, 404, 409 |
-| 5a | Envoy → ad-service | HTTP sync | CreateCampaign | да, Idempotency-Key + request_hash | timeout, 503 с тем же ключом | 400, 401, 403, 422, 409 |
-| 5b | Envoy → ad-service | HTTP sync | PromoteCampaign | да (идемпотентность конечного состояния is_promoted=true) | timeout, 503 | 400, 401, 403, 404 || 6 | Envoy → Identity Provider | HTTPS background | RefreshJWKS | да, GET | timeout, 429, 5xx | 4xx кроме 429 |
+| 5 | Envoy → ad-service | HTTP sync | CreateCampaign, PromoteCampaign | да, Idempotency-Key | timeout, 503 с тем же ключом | 400, 401, 403, 422 |
+| 6 | Envoy → Identity Provider | HTTPS background | RefreshJWKS | да, GET | timeout, 429, 5xx | 4xx кроме 429 |
 | 7a | feed-service → Redis | RESP sync | GET feed cache | да, read | timeout: fallback to source | invalid key/serialization |
 | 7b | feed-service → Redis | RESP async/best effort | SET feed cache | да, overwrite | timeout/reconnect; после ответа | invalid key/serialization |
 | 8 | feed-service → community-service | HTTP sync | ListSubscriptions | да, read | timeout, 503 | 4xx |
@@ -237,7 +231,7 @@ flowchart TB
 | 12d | post-service → post-db | PostgreSQL sync | UpsertVote | UPSERT по (user_id, post_id) | transient DB errors с тем же payload | invalid input/FK violation |
 | 12e | post-service → post-db | PostgreSQL sync | SoftDeletePost | конечное состояние deleted_at != NULL | transient DB errors | invalid SQL/permission |
 | 12f | post-service → post-db | PostgreSQL sync | SelectFeedPosts | read; повтор безопасен | timeout/reset | invalid SQL/permission |
-| 12g | post-service → post-db | PostgreSQL sync | CheckIdempotency | read; отдельный SQL-запрос внутри транзакции 12c; отдельного внешнего вызова нет | — | — |
+| 12g | post-service → post-db | PostgreSQL sync | CheckIdempotency | read; повтор безопасен | timeout/reset | invalid SQL/permission |
 | 12h | post-service → post-db | PostgreSQL sync | SoftDeleteComment | конечное состояние deleted_at != NULL | transient DB errors | invalid SQL/permission |
 | 13 | post-service → community-service | HTTP sync | CheckModerator | да, read | timeout, 503 | 4xx |
 | 14a | community-service → community-db | PostgreSQL sync | ListSubscriptions | да, read | timeout/reset, bounded | invalid SQL, permission |
@@ -246,15 +240,13 @@ flowchart TB
 | 14d | community-service → community-db | PostgreSQL sync | AddModerator | да, unique (community,user) | deadlock/serialization/reset | FK/permission |
 | 14e | community-service → community-db | PostgreSQL sync | CheckModerator | да, read | timeout/reset, bounded | invalid SQL, permission |
 | 14f | community-service → community-db | PostgreSQL sync | CheckOwner | да, read; выполняется до UpdateCommunity/AddModerator | timeout/reset, bounded | invalid SQL, permission |
-| 15a | ad-service → Redis | RESP sync | GET ads cache | да, read | timeout: fallback to DB | invalid key |
-| 15b | ad-service → Redis | RESP async/best effort | SET ads cache | да, overwrite | reconnect; после ответа | invalid key |
+| 15a/15b | ad-service → Redis | RESP sync | GET/SET ads cache | да | timeout: fallback to DB | invalid key |
 | 16a | ad-service → ad-db | PostgreSQL sync | SelectCampaigns | да, read | timeout, connection reset | invalid SQL, permission error |
-| 16b | ad-service → ad-db | PostgreSQL sync | CreateCampaign | да, Idempotency-Key + request_hash + response_json | deadlock/reset с тем же ключом | constraint violation, 409 при hash mismatch |
-| 16c | ad-service → ad-db | PostgreSQL sync | PromoteCampaign | да, конечное состояние is_promoted=true | deadlock/reset | 0 строк → 403/404 |
+| 16b | ad-service → ad-db | PostgreSQL sync | CreateCampaign | Idempotency-Key; повтор с тем же ключом возвращает прежний результат | deadlock/reset с тем же ключом | constraint violation, invalid input, permission error |
+| 16c | ad-service → ad-db | PostgreSQL sync | PromoteCampaign | да, установка is_promoted=true | deadlock/reset | invalid input, permission error |
 | 17 | post-db → regional replicas | PostgreSQL streaming replication | WAL replication | доставка WAL повторяема | reconnect | конфликт конфигурации/неверная версия |
 | 18 | community-db → regional replicas | PostgreSQL streaming replication | WAL replication | доставка WAL повторяема | reconnect | конфликт конфигурации/неверная версия |
 | 19 | ad-db → regional replicas | PostgreSQL streaming replication | WAL replication | доставка WAL повторяема | reconnect | конфликт конфигурации/неверная версия |
-| 20a–20i | Контейнеры → Prometheus | HTTP scrape (HTTPS только если TLS настроен) | /metrics | да, read | При ошибке scrape сбор помечается как неуспешный; следующая попытка — в следующем запланированном интервале сбора. Правила HTTP-retry API к scrape не применяются. | — |
 
 ## 6. LOAD и TRAFFIC
 
@@ -271,7 +263,7 @@ flowchart TB
 | 4a | 0.058 | 0.174 | US-03a createCommunity |
 | 4b | 0.116 | 0.347 | половина US-03b: updateCommunity |
 | 4c | 0.116 | 0.347 | половина US-03b: appointModerator |
-| 5 | 0.231 | 0.694 | US-05, createCampaign/promoteCampaign вместе |
+| 5 | 0.231 | 0.694 | US-05, createCampaign/promoteCampaign вместе; по 0.116 RPS на операцию при распределении 50/50 |
 | 6 | 0.00333 | 0.00333 | фоновое обновление JWKS раз в 300 с |
 | 7a | 1 157.41 | 3 472.22 | Redis GET feed; hit/miss определяется здесь |
 | 7b | 231.48 | 694.44 | SET feed при 20% miss: 1 157.41 $\times$ 0.20 |
@@ -288,7 +280,7 @@ flowchart TB
 | 12d | 347.22 | 1 041.67 | UpsertVote |
 | 12e + 12h | 11.57 | 34.72 | SoftDeletePost + SoftDeleteComment; суммарно |
 | 12f | 51.43 | 154.29 | batch DB query при хотя бы одном miss среди 25 cached summaries: 231.48 $\times$ (1 − 0.99^25) |
-| 12g | 34.72 | 104.17 | CheckIdempotency — отдельный SQL-запрос внутри транзакции 12c; отдельного внешнего вызова/пользовательской операции нет; RPS равен 12c |
+| 12g | 34.72 | 104.17 | CheckIdempotency при createComment |
 | 13 | 11.57 | 34.72 | CheckModerator при US-04 |
 | 14a | 231.48 | 694.44 | ListSubscriptions |
 | 14b | 0.058 | 0.174 | CreateCommunity |
@@ -299,16 +291,17 @@ flowchart TB
 | 15a | 231.48 | 694.44 | Redis GET ads только при miss ленты |
 | 15b | 11.57 | 34.72 | Redis SET ads при 5% miss ad cache |
 | 16a | 11.57 | 34.72 | SelectCampaigns при 5% miss ad cache |
-| 16b | 0.231 | 0.694 | CreateCampaign + PromoteCampaign, суммарно; каждая операция около 0.116 RPS |
-| 17 | 405.61 | 1 216.83 | оценка WAL по 35.045 млн записей/сутки из ДЗ1 |
-| 18 | 0.289 | 0.868 | оценка WAL по 25 000 операций/сутки |
-| 19 | 0.231 | 0.694 | оценка WAL по 20 000 операций/сутки |
+| 16b | 0.116 | 0.347 | CreateCampaign, 10 000/сутки при распределении US-05 50/50 |
+| 16c | 0.116 | 0.347 | PromoteCampaign, 10 000/сутки при распределении US-05 50/50 |
+| 17 | 405.09 | 1 215.28 | post-db: 35 млн записей/сутки (1 млн постов + 3 млн комментариев + 30 млн голосов + 1 млн удалений) |
+| 18 | 0.289 | 0.868 | community-db: 25 000 записей/сутки |
+| 19 | 0.231 | 0.694 | ad-db: 20 000 записей/сутки |
 
 **Проверка fan-out:** связь 1 остаётся 2 130.15 RPS. Сумма входных пользовательских связей 2, 3a–3e, 4a–4c и 5 должна совпадать с ней с учётом объединённых сценариев и групповых строк. Внутренние вызовы не прибавляются к входному RPS. Успешный cache hit по feed исключает связи 8, 9a, 10; feed miss составляет 20% потока. Для US-03b и US-05 распределение операций 50/50 — явное допущение, которое следует заменить фактической статистикой при её появлении.
 
 | Связь | Размер запроса + ответа | Источник размера | Средний МБ/с | Пиковый МБ/с |
 |---|---:|---|---:|---:|
-| 1 | 26.3 КБ (средневзвешенно) | workload ДЗ1, сумма payload / число входных запросов | 56.02 | 168.07 |
+| 1 | 26.26 КБ (средневзвешенно) | workload ДЗ1, сумма payload / число входных запросов | 55.93 | 167.79 |
 | 2 | 41 КБ | feed response из workload | 47.45 | 142.36 |
 | 3a | 14 КБ | getPost request/response | 8.10 | 24.31 |
 | 3b | 0.8 КБ | vote request/response | 0.28 | 0.83 |
@@ -321,10 +314,10 @@ flowchart TB
 | 7a | 33 КБ (средневзвешенно) | GET key + 80% hit $\times$ 41 КБ payload; 20% miss | 38.19 | 114.57 |
 | 7b | 41 КБ | SET feed payload при miss | 9.49 | 28.47 |
 | 8 | 1 КБ | subscription IDs | 0.23 | 0.69 |
-| 9a | 325 КБ | 25 $\times$ 13 КБ, batch request/response estimate | 75.23 | 225.69 |
+| 9a | до 325 КБ | консервативная верхняя оценка: 25 $\times$ 13 КБ (полный getPost payload; фактический batch summary ожидается меньше) | 75.23 | 225.69 |
 | 10 | 2 КБ | GetAds request/response | 0.46 | 1.39 |
 | 11a | 12.55 КБ (средневзвешенно) | GET key + 95% hit $\times$ 13 КБ payload; 5% miss | 7.26 | 21.78 |
-| 11b | 325 КБ | Redis MGET 25 summaries, 25 $\times$ 13 КБ | 75.23 | 225.69 |
+| 11b | до 325 КБ | консервативная верхняя оценка: 25 $\times$ 13 КБ; размер summary отдельно не задан в ДЗ1 и требует замера | 75.23 | 225.69 |
 | 11c | 13 КБ | SET post cache payload | 0.38 | 1.13 |
 | 11d | 0.2 КБ | Redis DEL keys | 0.002 | 0.007 |
 | 12a–12h | в среднем 2.08 КБ | взвешенная оценка SQL request/response по RPS операций 12a–12h | 2.26 | 6.79 |
@@ -333,16 +326,16 @@ flowchart TB
 | 15a | 0.2 КБ | Redis GET ads key | 0.046 | 0.139 |
 | 15b | 2 КБ | Redis SET ads payload | 0.023 | 0.069 |
 | 16a | 4 КБ | SelectCampaigns при miss ads cache | 0.046 | 0.139 |
-| 16b | 4 КБ | CreateCampaign/PromoteCampaign request/response | 0.00092 | 0.00278 |
-| 17 | WAL stream, 1 КБ/запись | оценка 35.045 млн записей/сутки | 0.406 | 1.217 |
-| 18 | WAL stream, 1 КБ/запись | оценка 25 тыс. записей/сутки | 0.00029 | 0.00087 |
-| 19 | WAL stream, 1 КБ/запись | оценка 20 тыс. записей/сутки | 0.00023 | 0.00069 |
+| 16b | 4 КБ | CreateCampaign request/response; 10 000/сутки | 0.00046 | 0.00139 |
+| 16c | 4 КБ | PromoteCampaign request/response; 10 000/сутки | 0.00046 | 0.00139 |
+| 17 | WAL stream, 1 КБ/запись | post-db: 35 млн записей/сутки | 0.405 | 1.215 |
+| 18 | WAL stream, 1 КБ/запись | community-db: 25 тыс. записей/сутки | 0.00029 | 0.00087 |
+| 19 | WAL stream, 1 КБ/запись | ad-db: 20 тыс. записей/сутки | 0.00023 | 0.00069 |
 
-Для трафика используется десятичное преобразование: МБ/с = RPS $\times$ размер в КБ / 1 000. Размеры payload — оценки из workload, а не измеренные размеры сериализованных HTTP/gRPC/Redis сообщений; для точного sizing нужны замеры на сериализованном трафике. Для batch-операций 325 КБ — размер пакета из 25 постов.
 
 ## 7. BUDGET
 
-Значения — бюджеты end-to-end; вложенные вызовы не должны превышать бюджет родителя. Суммируются последовательные участки, параллельные учитываются по максимуму. Для cache-miss ветвей учитывается медленный DB путь, а не только быстрый cache hit. В таблице 7.1 указаны таймауты одной попытки и максимумы с retry; для внутренних вызовов отдельно добавлен сервисный overhead. Родительский timeout должен быть больше суммы/максимума вложенного участка.
+Суммируются последовательные участки, параллельные учитываются по максимуму. В 7.1 указаны таймауты одной попытки и максимумы с retry; для внутренних вызовов отдельно добавлен сервисный overhead
 
 ### US-01 p99 = 500 мс
 
@@ -368,12 +361,10 @@ flowchart TB
 
 | Участок | Тип | Таймаут и повторы | Бюджет |
 |---|---|---|---:|
-| Gateway + app overhead (1, 3c) | последовательно | 1 $\times$ 100 мс: TLS, JWT, маршрутизация Envoy, приём запроса, сериализация | 100 мс |
-| запись комментария (12c, включая 12g) | последовательно | 2 $\times$ 250 мс + 20 мс = 520 мс: SELECT idempotency_keys + INSERT-блок | 520 мс |
-| обработка и ответ | последовательно | формирование ответа, обратная передача через Envoy, сетевой ответ | 120 мс |
+| Gateway + app overhead (1, 3c) | последовательно | 1 $\times$ 100 мс | 100 мс |
+| транзакция комментария (12g + 12c) | последовательно | общий бюджет двух SQL statements и retry: 2 $\times$ 250 мс + 20 мс = 520 мс | 520 мс |
+| обработка и ответ | последовательно | — | 120 мс |
 | **Итого** | | | **740 мс ≤ 800 мс** |
-
-US-02 total = 740 = 3c (620) + ответ (120)
 
 ### US-03 p99 = 1200 мс
 
@@ -399,7 +390,7 @@ US-02 total = 740 = 3c (620) + ответ (120)
 | Участок | Тип | Таймаут и повторы | Бюджет |
 |---|---|---|---:|
 | Gateway + ad-service | последовательно | 1 $\times$ 100 мс | 100 мс |
-| validation + ad-db (16b) | последовательно | 2 $\times$ 300 мс + 20 мс = 620 мс | 620 мс |
+| validation + ad-db (16b или 16c) | последовательно | 2 $\times$ 300 мс + 20 мс = 620 мс | 620 мс |
 | ответ | последовательно | — | 300 мс |
 | **Итого** | | | **1020 мс ≤ 1600 мс** |
 
@@ -408,11 +399,11 @@ US-02 total = 740 = 3c (620) + ответ (120)
 | Связь | Цель | Таймаут/повторы | Бюджет |
 |---|---|---|---:|
 | 7b, 11c, 15b | заполнение кэша | 2 попытки $\times$ 100 мс, backoff 100 мс | 300 мс; не блокирует ответ |
-| 17–19 | межрегиональная репликация | непрерывный поток WAL, reconnect | p95 inter-region RTT ≤300 мс по NFR-06; replication lag измеряется отдельно и задаётся отдельным RPO/SLO |
+| 17–19 | межрегиональная репликация | непрерывный поток WAL, reconnect | p95 inter-region RTT ≤300 мс по NFR-06; replication lag измеряется отдельно |
 
 ### 7.1. Таймауты синхронных связей
 
-Все значения — таймауты на одну попытку. Повтор допускается только для transient ошибок, перечисленных в CONTRACTS. `n $\times$ t + (n−1) $\times$ p` — максимальное время с учётом повторов.
+Все значения — таймауты на одну попытку. Повтор допускается только для transient ошибок, перечисленных в CONTRACTS. n $\times$ t + (n−1) $\times$ p — максимальное время с учётом повторов.
 
 | Связь | Операция | Попытки $\times$ таймаут + пауза | Максимум |
 |---|---|---:|---:|
@@ -420,7 +411,7 @@ US-02 total = 740 = 3c (620) + ответ (120)
 | 2 | GetFeed | 1 $\times$ 380 мс end-to-end | 380 мс; includes nested service calls and fan-out |
 | 3a | GetPost | 1 $\times$ 350 мс end-to-end | 350 мс |
 | 3b | CastVote | 2 $\times$ 100 мс + 10 мс | 210 мс |
-| 3c | CreateComment (до формирования и передачи ответа) | 2 $\times$ 250 мс + 20 мс + 100 мс app/gateway overhead | 620 мс |
+| 3c | CreateComment end-to-end | 2 $\times$ 250 мс + 20 мс + 100 мс app/gateway overhead | 620 мс |
 | 3d/3e | RemovePost / RemoveComment end-to-end | 1 $\times$ 615 мс (150 + 130 + 235 + 100 мс вложенных участков) | 615 мс |
 | 4a | CreateCommunity | 2 $\times$ 250 мс + 20 мс + 30 ms app margin | 550 мс |
 | 4b/4c | UpdateCommunity / AddModerator | 2 $\times$ 250 мс + 20 мс + 30 ms app margin | 550 мс |
@@ -436,11 +427,11 @@ US-02 total = 740 = 3c (620) + ответ (120)
 | 11d | Redis DEL cache | 2 $\times$ 10 мс + 5 мс | 25 мс; retry before ack |
 | 12a | SelectPost | 2 $\times$ 100 мс + 10 мс | 210 мс |
 | 12b | SelectComments | 2 $\times$ 100 мс + 10 мс | 210 мс |
-| 12c | CreateComment | 2 $\times$ 250 мс + 20 мс | 520 мс |
+| 12c | CreateComment transaction, включая внутренний CheckIdempotency (12g) | 2 $\times$ 250 мс + 20 мс | 520 мс; общий бюджет транзакции |
 | 12d | UpsertVote | 2 $\times$ 100 мс + 10 мс | 210 мс |
 | 12e | SoftDeletePost | 2 $\times$ 100 мс + 10 мс | 210 мс |
 | 12f | SelectFeedPosts | 2 $\times$ 80 мс + 10 мс | 170 мс |
-| 12g | CheckIdempotency | 2 $\times$ 100 мс + 10 мс | 210 мс |
+| 12g | CheckIdempotency, SQL statement внутри транзакции 12c | до 210 мс | включён в общий бюджет 12c = 520 мс; отдельно не суммируется |
 | 12h | SoftDeleteComment | 2 $\times$ 100 мс + 10 мс | 210 мс |
 | 13 | CheckModerator HTTP end-to-end | 2 $\times$ 50 мс + 10 мс + 20 мс service overhead | 130 мс |
 | 14a | ListSubscriptions | 2 $\times$ 30 мс + 10 мс | 70 мс |
@@ -452,9 +443,10 @@ US-02 total = 740 = 3c (620) + ответ (120)
 | 15a | Redis GET ads | 1 $\times$ 5 мс | 5 мс; miss → DB |
 | 15b | Redis SET ads | 2 $\times$ 100 мс + 100 мс | 300 мс; после ответа |
 | 16a | SelectCampaigns | 2 $\times$ 50 мс + 10 мс | 110 мс |
-| 16b | CreateCampaign / PromoteCampaign | 2 $\times$ 300 мс + 20 мс | 620 мс |
+| 16b | CreateCampaign | 2 $\times$ 300 мс + 20 мс | 620 мс |
+| 16c | PromoteCampaign | 2 $\times$ 300 мс + 20 мс | 620 мс |
 
-Для межрегиональной репликации 17–19 повтор выполняет механизм PostgreSQL streaming replication: соединение восстанавливается автоматически, а отставание измеряется отдельно; целевой предел — p95 ≤300 мс по NFR-06.
+Для межрегиональной репликации 17–19 повтор выполняет механизм PostgreSQL streaming replication: соединение восстанавливается автоматически, а отставание измеряется отдельно. NFR-06 задаёт RTT между регионами, а не replication lag.
 
 ## 8. SLO и error budget
 
@@ -471,8 +463,6 @@ US-02 total = 740 = 3c (620) + ответ (120)
 
 
 ### Дополнительные SLO производительности из таблицы задержек ДЗ1
-
-Сохраняются все три перцентиля ДЗ1: US-01 p50/p95/p99 = 100/250/500 мс; US-02 = 150/350/800 мс; US-03 = 300/750/1 200 мс; US-04 = 150/350/800 мс; US-05 = 400/1 000/1 600 мс. p50 и p95 — целевые перцентили распределения, p99 — верхняя граница хорошего события. p99 трактуется как не менее 99% запросов быстрее указанного порога за скользящие 30 суток.
 
 | Сценарий | Хорошее событие | SLO | Бюджет медленных запросов за 30 дней |
 |---|---|---|---:|
@@ -495,9 +485,9 @@ US-02 total = 740 = 3c (620) + ответ (120)
 | community-service | ошибки прав и DB | http_server_requests_total, authorization_denied_total | приложение | NFR-01, NFR-03 |
 | ad-service | создание кампаний и latency | campaign_create_total, http_server_request_duration_seconds | приложение | NFR-01 |
 | Redis Cluster | память, hit ratio, доступность | redis_up, redis_memory_used_bytes, redis_keyspace_hits_total / redis_keyspace_misses_total | redis_exporter | диагностика |
-| post-db | транзакции, replication lag, backup | pg_stat_database_xact_commit, pg_replication_lag, AWS/RDS backup status через CloudWatch `AWS/RDS:BackupRetentionPeriod` + RDS API `DescribeDBSnapshots` (собственная экспортируемая метрика `rds_backup_last_success_timestamp`) | postgres_exporter / cloud API | NFR-02–04 |
-| community-db | транзакции, replication lag, backup | pg_stat_database_xact_commit, pg_replication_lag, AWS/RDS backup status через CloudWatch `AWS/RDS:BackupRetentionPeriod` + RDS API `DescribeDBSnapshots` (собственная экспортируемая метрика `rds_backup_last_success_timestamp`) | postgres_exporter / cloud API | NFR-02–04 |
-| ad-db | транзакции, backup | pg_stat_database_xact_commit, AWS/RDS backup status через CloudWatch `AWS/RDS:BackupRetentionPeriod` + RDS API `DescribeDBSnapshots` (собственная экспортируемая метрика `rds_backup_last_success_timestamp`) | postgres_exporter / cloud API | NFR-02–04 |
+| post-db | транзакции, replication lag, backup | pg_stat_database_xact_commit, pg_replication_lag, AWS/RDS backup status через CloudWatch AWS/RDS:BackupRetentionPeriod + RDS API DescribeDBSnapshots (собственная экспортируемая метрика rds_backup_last_success_timestamp) | postgres_exporter / cloud API | NFR-02–04 |
+| community-db | транзакции, replication lag, backup | pg_stat_database_xact_commit, pg_replication_lag, AWS/RDS backup status через CloudWatch AWS/RDS:BackupRetentionPeriod + RDS API DescribeDBSnapshots (собственная экспортируемая метрика rds_backup_last_success_timestamp) | postgres_exporter / cloud API | NFR-02–04 |
+| ad-db | транзакции, backup | pg_stat_database_xact_commit, AWS/RDS backup status через CloudWatch AWS/RDS:BackupRetentionPeriod + RDS API DescribeDBSnapshots (собственная экспортируемая метрика rds_backup_last_success_timestamp) | postgres_exporter / cloud API | NFR-02–04 |
 | Prometheus / Operator | доступность сбора, ошибки scrape, объём TSDB и заполнение PVC | up, prometheus_tsdb_head_series, prometheus_tsdb_storage_blocks_bytes, prometheus_target_scrapes_exceeded_sample_limit_total, kube_persistentvolumeclaim_status_* | Prometheus self-scrape и kube-state-metrics | диагностика; косвенно NFR-01–06 |
 | Identity Provider | доступность JWKS endpoint | envoy_cluster_upstream_rq_xx, envoy_cluster_upstream_cx_connect_fail | Envoy stats на шлюзе | NFR-01 |
 | региональные DB replicas | отставание WAL и наличие трёх регионов | pg_replication_lag; inter_region_request_duration_seconds; ежемесячный аудит регионов | postgres_exporter, приложение и AWS API | NFR-05, NFR-06 |
@@ -508,4 +498,4 @@ US-02 total = 740 = 3c (620) + ответ (120)
 
 ## 10. Ограничения расчётной модели
 
-Коэффициент пика 3, cache hit ratios 80%/95%/99%/95%, payload sizes и capacity assumptions — расчётные допущения, не результаты production telemetry. Источники для последующей калибровки: access logs/API analytics, Redis INFO/keyspace counters, PostgreSQL `pg_stat_statements`, application request counters и нагрузочный тест. Один входной запрос соответствует одной операции workload; внутренний fan-out учитывается в строках связей, но не прибавляется к входному RPS. Контрольная сумма входной связи 1 сверяется с суммой пользовательских операций.
+Коэффициент пика 3, cache hit ratios 80%/95%/99%/95%, payload sizes и capacity assumptions — расчётные допущения, не результаты production telemetry. Источники для последующей калибровки: access logs/API analytics, Redis INFO/keyspace counters, PostgreSQL pg_stat_statements, application request counters и нагрузочный тест. Один входной запрос соответствует одной операции workload; внутренний fan-out учитывается в строках связей, но не прибавляется к входному RPS. Контрольная сумма входной связи 1 сверяется с суммой пользовательских операций.

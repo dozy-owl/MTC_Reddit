@@ -1,0 +1,5 @@
+gateway:
+  hosts: ["*"]
+pool:
+  outlier:
+    baseEjectionTime: 15s

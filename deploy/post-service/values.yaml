@@ -1,5 +1,6 @@
 metrics:
   enabled: true
+  port: 9090
   path: /metrics
 existingSecret: reddit-app-secrets
 replicaCount: 3
@@ -30,3 +31,9 @@ topologySpread:
 env:
   LOG_LEVEL: info
   PORT: "8080"
+  # повторы вызовов других сервисов выполняет только Istio (deploy/mesh); клиент не повторяет
+  HTTP_CLIENT_MAX_RETRIES: "0"
+  GRPC_CLIENT_RETRY_ENABLED: "false"
+grpc:
+  enabled: true
+  port: 9000

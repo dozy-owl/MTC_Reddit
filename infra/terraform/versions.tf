@@ -7,10 +7,10 @@ terraform {
 }
 provider "aws" { region = var.primary_region }
 provider "aws" {
-  alias = "west"
+  alias  = "west"
   region = var.secondary_region
 }
 provider "aws" {
-  alias = "eu"
+  alias  = "eu"
   region = var.tertiary_region
 }

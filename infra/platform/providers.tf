@@ -75,21 +75,21 @@ provider "helm" {
 }
 
 provider "kubernetes" {
-  alias = "use1"
+  alias                  = "use1"
   host                   = data.aws_eks_cluster.use1.endpoint
   cluster_ca_certificate = base64decode(data.aws_eks_cluster.use1.certificate_authority[0].data)
   token                  = data.aws_eks_cluster_auth.use1.token
 }
 
 provider "kubernetes" {
-  alias = "usw2"
+  alias                  = "usw2"
   host                   = try(data.aws_eks_cluster.usw2[0].endpoint, "https://127.0.0.1:6443")
   cluster_ca_certificate = try(base64decode(data.aws_eks_cluster.usw2[0].certificate_authority[0].data), "ZHVtbXk=")
   token                  = try(data.aws_eks_cluster_auth.usw2[0].token, "dummy")
 }
 
 provider "kubernetes" {
-  alias = "euw1"
+  alias                  = "euw1"
   host                   = try(data.aws_eks_cluster.euw1[0].endpoint, "https://127.0.0.1:6443")
   cluster_ca_certificate = try(base64decode(data.aws_eks_cluster.euw1[0].certificate_authority[0].data), "ZHVtbXk=")
   token                  = try(data.aws_eks_cluster_auth.euw1[0].token, "dummy")
