@@ -56,15 +56,15 @@ flowchart TB
   postdb -.->|17| replicas
   communitydb -.->|18| replicas
   addb -.->|19| replicas
-  gw -. metrics .-> prom
-  feed -. metrics .-> prom
-  post -. metrics .-> prom
-  community -. metrics .-> prom
-  ad -. metrics .-> prom
-  redis -. metrics .-> prom
-  postdb -. metrics .-> prom
-  communitydb -. metrics .-> prom
-  addb -. metrics .-> prom
+  prom -. "20 scrape" .-> gw
+  prom -. "21 scrape" .-> feed
+  prom -. "22 scrape" .-> post
+  prom -. "23 scrape" .-> community
+  prom -. "24 scrape" .-> ad
+  prom -. "25 scrape" .-> redis
+  prom -. "26 scrape" .-> postdb
+  prom -. "27 scrape" .-> communitydb
+  prom -. "28 scrape" .-> addb
 ```
 
 ### Контейнеры и ответственность
@@ -288,14 +288,23 @@ flowchart TB
 | 14d | 0.116 | 0.347 | AddModerator, 50% US-03b |
 | 14e | 11.57 | 34.72 | CheckModerator |
 | 14f | 0.231 | 0.694 | CheckOwner: одно чтение на каждую операцию управления; 0.231 RPS combined |
-| 15a | 231.48 | 694.44 | Redis GET ads только при miss ленты |
-| 15b | 11.57 | 34.72 | Redis SET ads при 5% miss ad cache |
+| 15a | 231.48 | 694.44 | Redis GET ads только при miss ленты; 95% hit и 5% miss самого ads cache |
+| 15b | 11.57 | 34.72 | Redis SET ads при 5% miss ads cache: 231.48 $\times$ 0.05 |
 | 16a | 11.57 | 34.72 | SelectCampaigns при 5% miss ad cache |
 | 16b | 0.116 | 0.347 | CreateCampaign, 10 000/сутки при распределении US-05 50/50 |
 | 16c | 0.116 | 0.347 | PromoteCampaign, 10 000/сутки при распределении US-05 50/50 |
 | 17 | 405.09 | 1 215.28 | post-db: 35 млн записей/сутки (1 млн постов + 3 млн комментариев + 30 млн голосов + 1 млн удалений) |
 | 18 | 0.289 | 0.868 | community-db: 25 000 записей/сутки |
 | 19 | 0.231 | 0.694 | ad-db: 20 000 записей/сутки |
+| 20 | 0.0667 | 0.0667 | Сбор метрик Envoy, один scrape каждые 15 секунд |
+| 21 | 0.0667 | 0.0667 | Сбор метрик feed-service, один scrape каждые 15 секунд |
+| 22 | 0.0667 | 0.0667 | Сбор метрик post-service, один scrape каждые 15 секунд |
+| 23 | 0.0667 | 0.0667 | Сбор метрик community-service, один scrape каждые 15 секунд |
+| 24 | 0.0667 | 0.0667 | Сбор метрик ad-service, один scrape каждые 15 секунд |
+| 25 | 0.0667 | 0.0667 | Сбор метрик Redis Exporter, один scrape каждые 15 секунд |
+| 26 | 0.0667 | 0.0667 | Сбор метрик post-db exporter, один scrape каждые 15 секунд |
+| 27 | 0.0667 | 0.0667 | Сбор метрик community-db exporter, один scrape каждые 15 секунд |
+| 28 | 0.0667 | 0.0667 | Сбор метрик ad-db exporter, один scrape каждые 15 секунд |
 
 **Проверка fan-out:** связь 1 остаётся 2 130.15 RPS. Сумма входных пользовательских связей 2, 3a–3e, 4a–4c и 5 должна совпадать с ней с учётом объединённых сценариев и групповых строк. Внутренние вызовы не прибавляются к входному RPS. Успешный cache hit по feed исключает связи 8, 9a, 10; feed miss составляет 20% потока. Для US-03b и US-05 распределение операций 50/50 — явное допущение, которое следует заменить фактической статистикой при её появлении.
 
@@ -322,15 +331,27 @@ flowchart TB
 | 11d | 0.2 КБ | Redis DEL keys | 0.002 | 0.007 |
 | 12a–12h | в среднем 2.08 КБ | взвешенная оценка SQL request/response по RPS операций 12a–12h | 2.26 | 6.79 |
 | 13 | 0.5 КБ | CheckModerator request/response | 0.006 | 0.017 |
-| 14a–14f | 1 КБ | оценка SQL request/response $\times$ 243.9 RPS | 0.24 | 0.73 |
-| 15a | 0.2 КБ | Redis GET ads key | 0.046 | 0.139 |
-| 15b | 2 КБ | Redis SET ads payload | 0.023 | 0.069 |
+| 14a–14f | 1 КБ | оценка SQL request/response $\times$ 243.57 RPS | 0.244 | 0.731 |
+| 15a | 19.2 КБ в среднем: 0.2 КБ ключ + 95% $\times$ 20 КБ значения | db/redis.md: ads:active:{region}; GET возвращает значение при hit | 4.44 | 13.33 |
+| 15b | 20.2 КБ: 0.2 КБ ключ + 20 КБ значения | db/redis.md: ads:active:{region}; SET при miss | 0.234 | 0.701 |
 | 16a | 4 КБ | SelectCampaigns при miss ads cache | 0.046 | 0.139 |
 | 16b | 4 КБ | CreateCampaign request/response; 10 000/сутки | 0.00046 | 0.00139 |
 | 16c | 4 КБ | PromoteCampaign request/response; 10 000/сутки | 0.00046 | 0.00139 |
 | 17 | WAL stream, 1 КБ/запись | post-db: 35 млн записей/сутки | 0.405 | 1.215 |
 | 18 | WAL stream, 1 КБ/запись | community-db: 25 тыс. записей/сутки | 0.00029 | 0.00087 |
 | 19 | WAL stream, 1 КБ/запись | ad-db: 20 тыс. записей/сутки | 0.00023 | 0.00069 |
+| 20 | 20.2 KB | HTTP-запрос 0.2 KB + ответ с метриками Envoy 20 KB (оценка) | 0.00135 | 0.00135 |
+| 21 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками feed-service 10 KB (оценка) | 0.00068 | 0.00068 |
+| 22 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками post-service 10 KB (оценка) | 0.00068 | 0.00068 |
+| 23 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками community-service 10 KB (оценка) | 0.00068 | 0.00068 |
+| 24 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками ad-service 10 KB (оценка) | 0.00068 | 0.00068 |
+| 25 | 5.2 KB | HTTP-запрос 0.2 KB + ответ с метриками Redis Exporter 5 KB (оценка) | 0.00035 | 0.00035 |
+| 26 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками post-db 10 KB (оценка) | 0.00068 | 0.00068 |
+| 27 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками community-db 10 KB (оценка) | 0.00068 | 0.00068 |
+| 28 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками ad-db 10 KB (оценка) | 0.00068 | 0.00068 |
+
+Для связей 20–28 предполагается один scrape target на каждый логический
+контейнер и интервал сбора 15 секунд.
 
 
 ## 7. BUDGET
@@ -355,7 +376,7 @@ flowchart TB
 | Сценарий | Последовательный путь | Максимум |
 |---|---|---:|
 | getPost | client/gateway 40 + post-service 350 end-to-end (Redis GET 5; при miss DB 210; комментарии параллельно) + response 40 | 430 мс ≤ 500 мс |
-| castVote | client/gateway 40 + post-service 80 + DB UpsertVote 210 + response 40 | 370 мс ≤ 500 мс |
+| castVote | client/gateway 40 + CastVote end-to-end 230 + response 40 | 310 мс ≤ 500 мс |
 
 ### US-02 p99 = 800 мс
 
@@ -365,15 +386,17 @@ flowchart TB
 | транзакция комментария (12g + 12c) | последовательно | общий бюджет двух SQL statements и retry: 2 $\times$ 250 мс + 20 мс = 520 мс | 520 мс |
 | обработка и ответ | последовательно | — | 120 мс |
 | **Итого** | | | **740 мс ≤ 800 мс** |
-
 ### US-03 p99 = 1200 мс
 
 | Участок | Тип | Таймаут и повторы | Бюджет |
 |---|---|---|---:|
 | Gateway + community-service | последовательно | 1 $\times$ 150 мс | 150 мс |
-| проверка прав + community-db | последовательно | 2 $\times$ 250 мс + 20 мс = 520 мс | 520 мс |
+| CreateCommunity (14b) | последовательно | 2 $\times$ 100 мс + 10 мс | 210 мс |
+| CheckOwner + UpdateCommunity (14f + 14c) | последовательно | (2 $\times$ 50 мс + 10 мс) + (2 $\times$ 100 мс + 10 мс) | 320 мс |
+| CheckOwner + AddModerator (14f + 14d) | последовательно | (2 $\times$ 50 мс + 10 мс) + (2 $\times$ 100 мс + 10 мс) | 320 мс |
 | бизнес-логика/ответ | последовательно | — | 250 мс |
-| **Итого** | | | **920 мс ≤ 1 200 мс** |
+| **Итого CreateCommunity** | | 150 + 210 + 250 | **610 мс** |
+| **Итого UpdateCommunity / AddModerator** | | 150 + 320 + 250 | **720 мс ≤ 1200 мс** |
 
 ### US-04 p99 = 800 мс
 
@@ -403,23 +426,23 @@ flowchart TB
 
 ### 7.1. Таймауты синхронных связей
 
-Все значения — таймауты на одну попытку. Повтор допускается только для transient ошибок, перечисленных в CONTRACTS. n $\times$ t + (n−1) $\times$ p — максимальное время с учётом повторов.
+Для внутренних операций указано максимальное время с учётом повторов. Для внешних end-to-end вызовов бюджет включает вложенные операции и сервисный overhead.
 
 | Связь | Операция | Попытки $\times$ таймаут + пауза | Максимум |
 |---|---|---:|---:|
 | 1 | HTTPS client → Envoy | 1 $\times$ 40 мс | 40 мс |
 | 2 | GetFeed | 1 $\times$ 380 мс end-to-end | 380 мс; includes nested service calls and fan-out |
-| 3a | GetPost | 1 $\times$ 350 мс end-to-end | 350 мс |
-| 3b | CastVote | 2 $\times$ 100 мс + 10 мс | 210 мс |
-| 3c | CreateComment end-to-end | 2 $\times$ 250 мс + 20 мс + 100 мс app/gateway overhead | 620 мс |
+| 3a | GetPost | 1 $\times$ 350 мс end-to-end | 350 мс || 3b | CastVote end-to-end | 1 $\times$ 230 мс | 230 мс; включает 12d (210 мс) и 20 мс service overhead; retry выполняется на уровне DB |
+| 3c | CreateComment end-to-end | 1 $\times$ 620 мс | 620 мс; включает 12c (520 мс) и 100 мс app/gateway overhead; retry выполняется на уровне DB |
 | 3d/3e | RemovePost / RemoveComment end-to-end | 1 $\times$ 615 мс (150 + 130 + 235 + 100 мс вложенных участков) | 615 мс |
-| 4a | CreateCommunity | 2 $\times$ 250 мс + 20 мс + 30 ms app margin | 550 мс |
-| 4b/4c | UpdateCommunity / AddModerator | 2 $\times$ 250 мс + 20 мс + 30 ms app margin | 550 мс |
-| 5 | CreateCampaign / PromoteCampaign | 2 $\times$ 300 мс + 20 мс + 30 ms app margin | 650 мс |
+| 4a | CreateCommunity end-to-end | 1 $\times$ 610 мс | 610 мс; включает 14b (210 мс), 150 мс Gateway/service overhead и 250 мс business logic/response |
+| 4b | UpdateCommunity end-to-end | 1 $\times$ 720 мс | 720 мс; включает 14f (110 мс), 14c (210 мс), 150 мс Gateway/service overhead и 250 мс business logic/response |
+| 4c | AddModerator end-to-end | 1 $\times$ 720 мс | 720 мс; включает 14f (110 мс), 14d (210 мс), 150 мс Gateway/service overhead и 250 мс business logic/response |
+| 5 | CreateCampaign / PromoteCampaign end-to-end | 1 $\times$ 720 мс | 720 мс; включает 100 мс Gateway/service overhead и 16b или 16c (620 мс); 300 мс на формирование ответа учитываются отдельно в US-05 |
 | 6 | RefreshJWKS | 2 $\times$ 500 мс + 100 мс | 1 100 мс; фон |
 | 7a | Redis GET feed | 1 $\times$ 5 мс | 5 мс; miss/timeout → источник |
 | 7b | Redis SET feed | 2 $\times$ 100 мс + 100 мс | 300 мс; после ответа |
-| 8 | ListSubscriptions end-to-end | 2 $\times$ 30 мс + 10 мс + 20 мс service overhead | 90 мс |
+| 8 | ListSubscriptions end-to-end | 1 $\times$ 90 мс | 90 мс; включает 14a (70 мс) и 20 мс service overhead; retry выполняется на уровне DB |
 | 9a | BatchGetPosts gRPC end-to-end | 2 $\times$ 80 мс + 10 мс + 20 мс service overhead | 190 мс |
 | 10 | GetAds incl. cache-miss DB read | 2 $\times$ 50 мс + 10 мс + 20 мс service overhead | 130 мс |
 | 11a/11b | Redis GET post | 1 $\times$ 5 мс | 5 мс; miss → DB |
