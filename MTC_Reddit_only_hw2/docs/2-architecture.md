@@ -386,15 +386,17 @@ flowchart TB
 | транзакция комментария (12g + 12c) | последовательно | общий бюджет двух SQL statements и retry: 2 $\times$ 250 мс + 20 мс = 520 мс | 520 мс |
 | обработка и ответ | последовательно | — | 120 мс |
 | **Итого** | | | **740 мс ≤ 800 мс** |
-
 ### US-03 p99 = 1200 мс
 
 | Участок | Тип | Таймаут и повторы | Бюджет |
 |---|---|---|---:|
-| Gateway + community-service | последовательно | 1 $\times$ 150 мс | 150 мс |
-| проверка прав + community-db | последовательно | 2 $\times$ 250 мс + 20 мс = 520 мс | 520 мс |
+| Gateway + community-service | последовательно | 1 × 150 мс | 150 мс |
+| CreateCommunity (14b) | последовательно | 2 × 100 мс + 10 мс | 210 мс |
+| CheckOwner + UpdateCommunity (14f + 14c) | последовательно | (2 × 50 мс + 10 мс) + (2 × 100 мс + 10 мс) | 320 мс |
+| CheckOwner + AddModerator (14f + 14d) | последовательно | (2 × 50 мс + 10 мс) + (2 × 100 мс + 10 мс) | 320 мс |
 | бизнес-логика/ответ | последовательно | — | 250 мс |
-| **Итого** | | | **920 мс ≤ 1 200 мс** |
+| **Итого CreateCommunity** | | 150 + 210 + 250 | **610 мс** |
+| **Итого UpdateCommunity / AddModerator** | | 150 + 320 + 250 | **720 мс ≤ 1200 мс** |
 
 ### US-04 p99 = 800 мс
 
@@ -424,7 +426,7 @@ flowchart TB
 
 ### 7.1. Таймауты синхронных связей
 
-Все значения — таймауты на одну попытку. Повтор допускается только для transient ошибок, перечисленных в CONTRACTS. n $\times$ t + (n−1) $\times$ p — максимальное время с учётом повторов.
+Для внутренних операций указано максимальное время с учётом повторов. Для внешних end-to-end вызовов бюджет включает вложенные операции и сервисный overhead.
 
 | Связь | Операция | Попытки $\times$ таймаут + пауза | Максимум |
 |---|---|---:|---:|
@@ -433,8 +435,9 @@ flowchart TB
 | 3a | GetPost | 1 $\times$ 350 мс end-to-end | 350 мс || 3b | CastVote end-to-end | 1 $\times$ 230 мс | 230 мс; включает 12d (210 мс) и 20 мс service overhead; retry выполняется на уровне DB |
 | 3c | CreateComment end-to-end | 1 $\times$ 620 мс | 620 мс; включает 12c (520 мс) и 100 мс app/gateway overhead; retry выполняется на уровне DB |
 | 3d/3e | RemovePost / RemoveComment end-to-end | 1 $\times$ 615 мс (150 + 130 + 235 + 100 мс вложенных участков) | 615 мс |
-| 4a | CreateCommunity | 2 $\times$ 250 мс + 20 мс + 30 ms app margin | 550 мс |
-| 4b/4c | UpdateCommunity / AddModerator | 2 $\times$ 250 мс + 20 мс + 30 ms app margin | 550 мс |
+| 4a | CreateCommunity end-to-end | 1 × 610 мс | 610 мс; включает 14b (210 мс), 150 мс Gateway/service overhead и 250 мс business logic/response |
+| 4b | UpdateCommunity end-to-end | 1 × 720 мс | 720 мс; включает 14f (110 мс), 14c (210 мс), 150 мс Gateway/service overhead и 250 мс business logic/response |
+| 4c | AddModerator end-to-end | 1 × 720 мс | 720 мс; включает 14f (110 мс), 14d (210 мс), 150 мс Gateway/service overhead и 250 мс business logic/response |
 | 5 | CreateCampaign / PromoteCampaign | 2 $\times$ 300 мс + 20 мс + 30 ms app margin | 650 мс |
 | 6 | RefreshJWKS | 2 $\times$ 500 мс + 100 мс | 1 100 мс; фон |
 | 7a | Redis GET feed | 1 $\times$ 5 мс | 5 мс; miss/timeout → источник |
