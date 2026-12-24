@@ -289,7 +289,7 @@ flowchart TB
 | 14e | 11.57 | 34.72 | CheckModerator |
 | 14f | 0.231 | 0.694 | CheckOwner: одно чтение на каждую операцию управления; 0.231 RPS combined |
 | 15a | 231.48 | 694.44 | Redis GET ads только при miss ленты; 95% hit и 5% miss самого ads cache |
-| 15b | 11.57 | 34.72 | Redis SET ads при 5% miss ads cache: 231.48 × 0.05 |
+| 15b | 11.57 | 34.72 | Redis SET ads при 5% miss ads cache: 231.48 $\times$ 0.05 |
 | 16a | 11.57 | 34.72 | SelectCampaigns при 5% miss ad cache |
 | 16b | 0.116 | 0.347 | CreateCampaign, 10 000/сутки при распределении US-05 50/50 |
 | 16c | 0.116 | 0.347 | PromoteCampaign, 10 000/сутки при распределении US-05 50/50 |
@@ -323,7 +323,7 @@ flowchart TB
 | 12a–12h | в среднем 2.08 КБ | взвешенная оценка SQL request/response по RPS операций 12a–12h | 2.26 | 6.79 |
 | 13 | 0.5 КБ | CheckModerator request/response | 0.006 | 0.017 |
 | 14a–14f | 1 КБ | оценка SQL request/response $\times$ 243.9 RPS | 0.24 | 0.73 |
-| 15a | 19.2 КБ в среднем: 0.2 КБ ключ + 95% × 20 КБ значения | db/redis.md: ads:active:{region}; GET возвращает значение при hit | 4.44 | 13.33 |
+| 15a | 19.2 КБ в среднем: 0.2 КБ ключ + 95% $\times$ 20 КБ значения | db/redis.md: ads:active:{region}; GET возвращает значение при hit | 4.44 | 13.33 |
 | 15b | 20.2 КБ: 0.2 КБ ключ + 20 КБ значения | db/redis.md: ads:active:{region}; SET при miss | 0.234 | 0.701 |
 | 16a | 4 КБ | SelectCampaigns при miss ads cache | 0.046 | 0.139 |
 | 16b | 4 КБ | CreateCampaign request/response; 10 000/сутки | 0.00046 | 0.00139 |
