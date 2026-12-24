@@ -15,21 +15,24 @@
 
 Для внутренних синхронных вызовов Istio настраивает повторы там, где это предусмотрено бюджетом и контрактом. В конфигурации Istio `attempts` означает число дополнительных попыток.
 
-| Связь | Операция | Timeout | Попытки Istio | Per-try timeout | Backoff |
-|---|---|---:|---:|---:|---:|
-| 2 | GetFeed | 380 мс | 0 | — | — |
-| 3a | GetPost | 350 мс | 0 | — | — |
-| 3b | CastVote | 230 мс | 0 | — | — |
-| 3c | CreateComment | 620 мс | 0 | — | — |
-| 3d/3e | RemovePost / RemoveComment | 615 мс | 0 | — | — |
-| 4a | CreateCommunity | 610 мс | 0 | — | — |
-| 4b | UpdateCommunity | 720 мс | 0 | — | — |
-| 4c | AddModerator | 720 мс | 0 | — | — |
-| 5a/5b | CreateCampaign / PromoteCampaign | 720 мс | 0 | — | — |
-| 8 | ListSubscriptions | 90 мс | 0 | — | — |
-| 9a | BatchGetPosts | 190 мс | 1 | 80 мс | 10 мс |
-| 10 | GetAds | 130 мс | 1 | 50 мс | 10 мс |
-| 13 | CheckModerator | 130 мс | 1 | 50 мс | 10 мс |
+| Связь | Операция | RPC-попытки | Настройка RPC в Istio | Попытки БД / другой зависимости |
+|---|---|---:|---|---|
+| 2 | GetFeed | 1 | timeout 380 мс, без retry | — |
+| 3a | GetPost | 1 | timeout 350 мс, без retry | — |
+| 3b | CastVote | 2 | timeout 230 мс; perTryTimeout 100 мс; backoff 10 мс; retryOn `503` | DB-операция 12d: согласно отдельному бюджету БД |
+| 3c | CreateComment | 1 | timeout 620 мс, без retry | 2 попытки CreateComment (12c): по 250 мс, пауза 20 мс |
+| 3d/3e | RemovePost/RemoveComment | 1 | timeout 615 мс, без retry | 2 попытки soft-delete в БД; 2 попытки Redis DEL |
+| 4a | CreateCommunity | 1 | timeout 610 мс, без retry | 2 попытки DB-операции 14b: по 100 мс, пауза 10 мс |
+| 4b | UpdateCommunity | 1 | timeout 720 мс, без retry | 2 попытки DB-операций 14c и 14f |
+| 4c | AddModerator | 1 | timeout 720 мс, без retry | 2 попытки DB-операций 14d и 14f |
+| 5a/5b | CreateCampaign/PromoteCampaign | 1 | timeout 720 мс, без retry | 2 попытки DB-операций 16b/16c: по 300 мс, пауза 20 мс |
+| 6 | RefreshJWKS | 2 по BUDGET | Фоновая операция; настройка в текущих файлах проекта не обнаружена | 2 попытки по 500 мс, пауза 100 мс |
+| 8 | ListSubscriptions | 1 | timeout 90 мс, без retry | 2 попытки DB-операции 14a: по 30 мс, пауза 10 мс |
+| 9a | BatchGetPosts | 2 | timeout 190 мс; perTryTimeout 80 мс; backoff 10 мс; retryOn `unavailable,deadline-exceeded` | — |
+| 10 | GetAds | 2 | timeout 130 мс; perTryTimeout 50 мс; backoff 10 мс; retryOn `503` | — |
+| 13 | CheckModerator | 2 | timeout 130 мс; perTryTimeout 50 мс; backoff 10 мс; retryOn `503` | 2 попытки DB-операции 14e: по 50 мс, пауза 10 мс |
+
+Число попыток в таблице разделено по уровням выполнения. Повторы RPC настраиваются в Istio через `retries.attempts`, `perTryTimeout`, `backoff` и `retryOn`. Повторы запросов к БД выполняются на уровне соответствующего сервиса или клиента БД и не настраиваются Istio. Поэтому для связей 3b, 3c, 4a–4c, 5a/5b и 8 внешний RPC выполняется один раз, а повторяются только указанные DB-операции. Для 9a, 10 и 13 повторяется внутренний RPC.
 
 Для связей 3b, 3c, 4a–4c и 5a/5b повторы выполняются на уровне PostgreSQL согласно соответствующим DB-связям из BUDGET. Внешний маршрут Istio не повторяет операцию целиком, чтобы не дублировать уже предусмотренные повторы и не нарушать идемпотентность.
 
