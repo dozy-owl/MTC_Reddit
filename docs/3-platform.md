@@ -152,7 +152,7 @@ $$
 | community-service | 3 | 3 |
 | ad-service | 2 | 3 |
 
-PDB в prod: feed `minAvailable: 6`, post `minAvailable: 9`, community `minAvailable: 2`, ad `minAvailable: 2`. PDB ограничивает добровольные eviction, но не защищает от внезапного отказа AZ.
+PDB в prod: feed 6, post 9, community 2, ad 1. В dev HPA/PDB выключены.
 
 ## 4. REQUESTS — ресурсы кластера prod
 
@@ -246,7 +246,7 @@ Dev: один EKS-кластер в `us-east-1`, одна AZ, один узел 
 | community-db | 5 000 community create/day × 2 KB + 20 000 management/day × 2 KB; 365d < 20 GB raw; ×3 индексы/рост и 80% fill < 75 GB | RDS PostgreSQL 100 GB gp3, Multi-AZ; replicas в B/C | ежедневные backups, Multi-AZ и региональные replicas |
 | ad-db | 20 000 campaigns/day × 4 KB × 365 = 29.2 GB raw; ×2.5 indexes/metadata/headroom / 0.8 fill = 91.25 GB | RDS PostgreSQL 100 GB gp3, Multi-AZ; replicas в B/C | ежедневные backups, Multi-AZ и региональные replicas |
 | Redis | TTL 60s; пиковая региональная скорость заполнения feed cache: 231–347 entries/s × 60s × 41KB ≈ 0.57–0.85 GB; с двукратным запасом — до 1.7 GB, без учёта post/ad keys | ElastiCache Redis `cache.t4g.small` (dev) / `cache.r7g.xlarge` prod, 3 nodes (primary + 2 replicas) в каждом регионе согласно Terraform | при потере данных полностью восстанавливается из PostgreSQL |
-| Prometheus | метрики за 15 дней | EBS gp3 PVC 100 GiB на кластер prod | метрики диагностические, постоянное хранилище не является бизнес-данными |
+| Prometheus | метрики за 35 дней | EBS gp3 PVC 100 GiB на кластер prod | метрики диагностические, постоянное хранилище не является бизнес-данными |
 
 Dev: managed RDS `db.t4g.small`, post-db 50 GB, community/ad DB по 20 GB; Redis `cache.t4g.small`; Prometheus PVC 10 GiB. Dev не предназначен для расчётной нагрузки.
 
@@ -282,7 +282,7 @@ Dev: managed RDS `db.t4g.small`, post-db 50 GB, community/ad DB по 20 GB; Redi
 - prod включает PDB и topology spread по AZ;
 - HPA включён для feed-service, post-service и ad-service с `ContainerResource` по контейнеру приложения; community фиксирован.
 
-PDB в prod: feed 6, post 9, community 2, ad 2. В dev HPA/PDB выключены.
+PDB в prod: feed 6, post 9, community 2, ad 1. В dev HPA/PDB выключены.
 
 ## 8. Terraform и состояние
 

@@ -1,6 +1,6 @@
 environment              = "dev"
-infra_state_bucket       = "mtc-reddit-tfstate-dev"
-infra_state_key          = "infra/dev/terraform.tfstate"
+infra_state_bucket       = "mtc-reddit-terraform-state"
+infra_state_key          = "dev/infrastructure/terraform.tfstate"
 infra_state_region       = "us-east-1"
 istio_version            = "1.32.1"
 prometheus_chart_version = "96.2.1"
