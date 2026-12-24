@@ -288,8 +288,8 @@ flowchart TB
 | 14d | 0.116 | 0.347 | AddModerator, 50% US-03b |
 | 14e | 11.57 | 34.72 | CheckModerator |
 | 14f | 0.231 | 0.694 | CheckOwner: одно чтение на каждую операцию управления; 0.231 RPS combined |
-| 15a | 231.48 | 694.44 | Redis GET ads только при miss ленты |
-| 15b | 11.57 | 34.72 | Redis SET ads при 5% miss ad cache |
+| 15a | 231.48 | 694.44 | Redis GET ads только при miss ленты; 95% hit и 5% miss самого ads cache |
+| 15b | 11.57 | 34.72 | Redis SET ads при 5% miss ads cache: 231.48 × 0.05 |
 | 16a | 11.57 | 34.72 | SelectCampaigns при 5% miss ad cache |
 | 16b | 0.116 | 0.347 | CreateCampaign, 10 000/сутки при распределении US-05 50/50 |
 | 16c | 0.116 | 0.347 | PromoteCampaign, 10 000/сутки при распределении US-05 50/50 |
@@ -323,8 +323,8 @@ flowchart TB
 | 12a–12h | в среднем 2.08 КБ | взвешенная оценка SQL request/response по RPS операций 12a–12h | 2.26 | 6.79 |
 | 13 | 0.5 КБ | CheckModerator request/response | 0.006 | 0.017 |
 | 14a–14f | 1 КБ | оценка SQL request/response $\times$ 243.9 RPS | 0.24 | 0.73 |
-| 15a | 0.2 КБ | Redis GET ads key | 0.046 | 0.139 |
-| 15b | 2 КБ | Redis SET ads payload | 0.023 | 0.069 |
+| 15a | 19.2 КБ в среднем: 0.2 КБ ключ + 95% × 20 КБ значения | db/redis.md: ads:active:{region}; GET возвращает значение при hit | 4.44 | 13.33 |
+| 15b | 20.2 КБ: 0.2 КБ ключ + 20 КБ значения | db/redis.md: ads:active:{region}; SET при miss | 0.234 | 0.701 |
 | 16a | 4 КБ | SelectCampaigns при miss ads cache | 0.046 | 0.139 |
 | 16b | 4 КБ | CreateCampaign request/response; 10 000/сутки | 0.00046 | 0.00139 |
 | 16c | 4 КБ | PromoteCampaign request/response; 10 000/сутки | 0.00046 | 0.00139 |
@@ -355,7 +355,7 @@ flowchart TB
 | Сценарий | Последовательный путь | Максимум |
 |---|---|---:|
 | getPost | client/gateway 40 + post-service 350 end-to-end (Redis GET 5; при miss DB 210; комментарии параллельно) + response 40 | 430 мс ≤ 500 мс |
-| castVote | client/gateway 40 + post-service 80 + DB UpsertVote 210 + response 40 | 370 мс ≤ 500 мс |
+| castVote | client/gateway 40 + CastVote end-to-end 230 + response 40 | 310 мс ≤ 500 мс |
 
 ### US-02 p99 = 800 мс
 
@@ -409,9 +409,8 @@ flowchart TB
 |---|---|---:|---:|
 | 1 | HTTPS client → Envoy | 1 $\times$ 40 мс | 40 мс |
 | 2 | GetFeed | 1 $\times$ 380 мс end-to-end | 380 мс; includes nested service calls and fan-out |
-| 3a | GetPost | 1 $\times$ 350 мс end-to-end | 350 мс |
-| 3b | CastVote | 2 $\times$ 100 мс + 10 мс | 210 мс |
-| 3c | CreateComment end-to-end | 2 $\times$ 250 мс + 20 мс + 100 мс app/gateway overhead | 620 мс |
+| 3a | GetPost | 1 $\times$ 350 мс end-to-end | 350 мс || 3b | CastVote end-to-end | 1 $\times$ 230 мс | 230 мс; включает 12d (210 мс) и 20 мс service overhead; retry выполняется на уровне DB |
+| 3c | CreateComment end-to-end | 1 $\times$ 620 мс | 620 мс; включает 12c (520 мс) и 100 мс app/gateway overhead; retry выполняется на уровне DB |
 | 3d/3e | RemovePost / RemoveComment end-to-end | 1 $\times$ 615 мс (150 + 130 + 235 + 100 мс вложенных участков) | 615 мс |
 | 4a | CreateCommunity | 2 $\times$ 250 мс + 20 мс + 30 ms app margin | 550 мс |
 | 4b/4c | UpdateCommunity / AddModerator | 2 $\times$ 250 мс + 20 мс + 30 ms app margin | 550 мс |
@@ -419,7 +418,7 @@ flowchart TB
 | 6 | RefreshJWKS | 2 $\times$ 500 мс + 100 мс | 1 100 мс; фон |
 | 7a | Redis GET feed | 1 $\times$ 5 мс | 5 мс; miss/timeout → источник |
 | 7b | Redis SET feed | 2 $\times$ 100 мс + 100 мс | 300 мс; после ответа |
-| 8 | ListSubscriptions end-to-end | 2 $\times$ 30 мс + 10 мс + 20 мс service overhead | 90 мс |
+| 8 | ListSubscriptions end-to-end | 1 $\times$ 90 мс | 90 мс; включает 14a (70 мс) и 20 мс service overhead; retry выполняется на уровне DB |
 | 9a | BatchGetPosts gRPC end-to-end | 2 $\times$ 80 мс + 10 мс + 20 мс service overhead | 190 мс |
 | 10 | GetAds incl. cache-miss DB read | 2 $\times$ 50 мс + 10 мс + 20 мс service overhead | 130 мс |
 | 11a/11b | Redis GET post | 1 $\times$ 5 мс | 5 мс; miss → DB |
