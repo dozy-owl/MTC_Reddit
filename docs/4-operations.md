@@ -11,46 +11,49 @@
 
 ### MAPPING — контракт и бюджет → настройки Istio
 
-Бюджеты взяты из BUDGET ([ДЗ 2, §7.1](2-architecture.md)), идемпотентность и условия повторов — из CONTRACTS. Для `n` попыток общий таймаут рассчитывается как `timeout = n × t + (n − 1) × p`, где `t` — таймаут одной попытки, `p` — пауза. Число повторов `attempts = n − 1`.
+Числовые значения берутся из `docs/2-architecture.md`, разделы 5 (CONTRACTS) и 7.1 (BUDGET). Для внешних маршрутов задаётся полный end-to-end timeout, включающий вложенные операции и сервисный overhead. Повторы вложенных обращений к PostgreSQL и Redis выполняются на уровне приложения или драйвера и не дублируются на внешнем маршруте Istio.
 
-Повторы Envoy включены только там, где в бюджет помещаются две попытки. Для остальных связей задано `attempts: 0`. Внешние связи 2, 3a–3e, 4a–4c и 5a–5b не повторяются на уровне родительского маршрута: их бюджет уже включает вложенные вызовы к БД и другим сервисам.
+Для внутренних синхронных вызовов Istio настраивает повторы там, где это предусмотрено бюджетом и контрактом. В конфигурации Istio `attempts` означает число дополнительных попыток.
 
-| Связь | Операция и идемпотентность | Бюджет и расчёт | Ресурс и маршрут | timeout | retries |
-|---|---|---|---|---|---|
-| 2 | GetFeed, да (чтение) | 380 мс; t = 380 мс; n = 1 | `public-api`, `US-01a-getFeed` | 380ms | attempts: 0 |
-| 3a | GetPost, да (чтение) | 350 мс; t = 350 мс; n = 1 | `public-api`, `US-01b-getPost` | 350ms | attempts: 0 |
-| 3b | CastVote, да (UPSERT по (user_id, post_id)) | 300 мс; t = 300 мс; n = 1 | `public-api`, `US-01c-castVote` | 300ms | attempts: 0 |
-| 3c | CreateComment, да (Idempotency-Key) | 620 мс; t = 620 мс; n = 1 | `public-api`, `US-02-createComment` | 620ms | attempts: 0 |
-| 3d | RemovePost, да (soft-delete) | 655 мс; t = 655 мс; n = 1 | `public-api`, `US-04-removePost` | 655ms | attempts: 0 |
-| 3e | RemoveComment, да (soft-delete) | 655 мс; t = 655 мс; n = 1 | `public-api`, `US-04-removeComment` | 655ms | attempts: 0 |
-| 4a | CreateCommunity, да (slug + ключ) | 550 мс; t = 550 мс; n = 1 | `public-api`, `US-03a-createCommunity` | 550ms | attempts: 0 |
-| 4b | UpdateCommunity, да (конечное состояние) | 550 мс; t = 550 мс; n = 1 | `public-api`, `US-03b-updateCommunity` | 550ms | attempts: 0 |
-| 4c | AddModerator, да (уникальная пара) | 550 мс; t = 550 мс; n = 1 | `public-api`, `US-03b-addModerator` | 550ms | attempts: 0 |
-| 5a | CreateCampaign, да (Idempotency-Key + request_hash) | 650 мс; t = 650 мс; n = 1 | `public-api`, `US-05-createCampaign` | 650ms | attempts: 0 |
-| 5b | PromoteCampaign, да (is_promoted = true) | 650 мс; t = 650 мс; n = 1 | `public-api`, `US-05-promoteCampaign` | 650ms | attempts: 0 |
-| 8 | ListSubscriptions, да (чтение) | 190 мс; t = 90 мс; n = 2; p = 10 мс | `community-service`, `L8-ListSubscriptions` | 190ms | attempts: 1; perTryTimeout: 90ms; retryOn: `gateway-error,connect-failure,refused-stream`; backoff: 10ms |
-| 9a | BatchGetPosts (gRPC), да (чтение) | 200 мс; t = 200 мс; n = 1 | `post-service`, `L9a-BatchGetPosts` | 200ms | attempts: 0 |
-| 10 | GetAds, да (чтение) | 270 мс; t = 130 мс; n = 2; p = 10 мс | `ad-service`, `L10-GetAds` | 270ms | attempts: 1; perTryTimeout: 130ms; retryOn: `gateway-error,connect-failure,refused-stream`; backoff: 10ms |
-| 13 | CheckModerator, да (чтение) | 270 мс; t = 130 мс; n = 2; p = 10 мс | `community-service`, `L13-CheckModerator` | 270ms | attempts: 1; perTryTimeout: 130ms; retryOn: `gateway-error,connect-failure,refused-stream`; backoff: 10ms |
+| Связь | Операция | Timeout | Попытки Istio | Per-try timeout | Backoff |
+|---|---|---:|---:|---:|---:|
+| 2 | GetFeed | 380 мс | 0 | — | — |
+| 3a | GetPost | 350 мс | 0 | — | — |
+| 3b | CastVote | 230 мс | 0 | — | — |
+| 3c | CreateComment | 620 мс | 0 | — | — |
+| 3d/3e | RemovePost / RemoveComment | 615 мс | 0 | — | — |
+| 4a | CreateCommunity | 610 мс | 0 | — | — |
+| 4b | UpdateCommunity | 720 мс | 0 | — | — |
+| 4c | AddModerator | 720 мс | 0 | — | — |
+| 5a/5b | CreateCampaign / PromoteCampaign | 720 мс | 0 | — | — |
+| 8 | ListSubscriptions | 90 мс | 0 | — | — |
+| 9a | BatchGetPosts | 190 мс | 1 | 80 мс | 10 мс |
+| 10 | GetAds | 130 мс | 1 | 50 мс | 10 мс |
+| 13 | CheckModerator | 130 мс | 1 | 50 мс | 10 мс |
 
-`gateway-error` включает ответы 502/503/504 и истечение таймаута попытки. Для связей 8, 10 и 13 повторы ограничены указанными условиями; остальные коды из CONTRACTS не включены.
+Для связей 3b, 3c, 4a–4c и 5a/5b повторы выполняются на уровне PostgreSQL согласно соответствующим DB-связям из BUDGET. Внешний маршрут Istio не повторяет операцию целиком, чтобы не дублировать уже предусмотренные повторы и не нарушать идемпотентность.
 
-Проверка бюджетов:
+Для связи 8 повтор на уровне Istio не включён: бюджет 90 мс соответствует одному end-to-end вызову, включающему 70 мс на DB-операцию 14a и 20 мс service overhead. Повторы DB выполняются отдельно согласно контракту и бюджету.
 
-- Связь 2: параллельные ветви 8, 9a и 10 учитываются по максимальному времени: `20 + 5 + max(190, 200, 270) = 295 мс ≤ 380 мс`.
-- US-01: `40 + 380 + 40 = 460 мс ≤ 500 мс`.
-- US-04: `150 + 270 + 235 + 100 = 755 мс ≤ 800 мс`.
+Для связи 9a две попытки по 80 мс с паузой 10 мс дают 170 мс. С учётом 20 мс service overhead общий бюджет составляет 190 мс.
 
-**Связи вне mesh**
+Для связей 10 и 13 две попытки по 50 мс с паузой 10 мс дают 110 мс. С учётом 20 мс service overhead общий бюджет составляет 130 мс.
 
-| Связи | Где заданы таймауты и повторы |
-|---|---|
-| 1 (клиент → шлюз) | Таймаут клиента и повторы 408/429/502/503/504 задаются в клиентском приложении; серверная сторона — маршруты `public-api` |
-| 6 (JWKS у Identity Provider) | Внешняя система; RequestAuthentication в ДЗ 4 не входит |
-| 7a/7b, 11a–11d, 15a/15b | Redis (RESP): таймауты и повторы клиента Redis в приложении, значения из BUDGET |
-| 12a–12h, 14a–14f, 16a–16c | PostgreSQL: таймауты запросов и повторы драйвера в приложении, значения из BUDGET |
-| 17–19 | Потоковая репликация PostgreSQL (RDS), переподключение выполняет сама БД |
-| 20a–20i | Scrape Prometheus: `interval` и `scrapeTimeout` в ресурсах сбора |
+Для 8, 10 и 13 условия повторов должны соответствовать CONTRACTS: повторять timeout и HTTP 503; не повторять прочие HTTP 4xx. Использование общего `gateway-error` недопустимо, поскольку оно включает также 502 и 504.
+
+### Настройка вне Istio
+
+| Связи | Место настройки | Обоснование |
+|---|---|---|
+| 1 | HTTP-клиент | Повторы клиентских запросов согласно контракту внешнего API. |
+| 6 | Механизм получения JWKS / конфигурация проверки JWT | Для RefreshJWKS предусмотрены 2 попытки по 500 мс с паузой 100 мс; это фоновая операция, не входящая в пользовательский end-to-end бюджет. |
+| 7a, 11a, 11b, 15a | Redis-клиенты приложений | При ошибке или timeout чтения выполняется fallback на источник данных. |
+| 7b, 11c, 11d, 15b | Redis-клиенты приложений | Повторы фоновой записи и инвалидации кэша согласно BUDGET. |
+| 12a–12h | PostgreSQL-драйвер post-service | Таймауты и повторы SQL-операций; для 12c общий бюджет транзакции включает проверку идемпотентности. |
+| 14a–14f | PostgreSQL-драйвер community-service | Таймауты и повторы SQL-операций согласно BUDGET. |
+| 16a–16c | PostgreSQL-драйвер ad-service | Таймауты и повторы SQL-операций согласно BUDGET. |
+| 17–19 | PostgreSQL streaming replication | Автоматическое восстановление соединения; replication lag контролируется отдельно. |
+| 20–28 | Prometheus | Сбор метрик с интервалом 15 секунд. |
 
 ### POOL — DestinationRule `post-service`
 
@@ -141,7 +144,7 @@ SLI рассчитывается по `scenario=~"US-01.*"`. Поддержка 
 
 **Бакет**
 
-Порог 500 мс совпадает с существующей границей `le="500"` стандартных бакетов `istio_request_duration_milliseconds`. Границы бакетов не менялись.
+Порог 500 мс совпадает с существующей границей `le="500.0"` стандартных бакетов `istio_request_duration_milliseconds`. Границы бакетов не менялись.
 
 **Хранение метрик**
 
@@ -170,7 +173,7 @@ SLI рассчитывается по `scenario=~"US-01.*"`. Поддержка 
 | НФТ / SLO | Целевое значение и окно | Бюджет ошибок | Recording rule | Бакет | Алерт | Окна и порог | Severity |
 |---|---|---|---|---|---|---|---|
 | NFR-01, доступность US-01 | ≥ 99.9% запросов без 5xx за 30 суток | 0.1%; при N = (100 + 50 + 30) млн × 30 = 5.4 млрд запросов бюджет — 5.4 млн ошибок | `slo:us01_availability_bad_ratio:30d` (`slo-us01.rules.yaml`) | — | `US01AvailabilityFastBurn` | 1 ч и 5 мин; >14.4×, доля 5xx >1.44% в обоих окнах | page |
-| p99 US-01 | ≤ 500 мс; ≥99% запросов быстрее 500 мс за 30 суток | 1%; 54 млн медленных запросов из 5.4 млрд | `slo:us01_latency_p99_500ms_slow_ratio:30d` (`slo-us01.rules.yaml`) | `le="500"` | `US01LatencyP99FastBurn` | 1 ч и 5 мин; >14.4×, доля медленных запросов >14.4% в обоих окнах | page |
+| p99 US-01 | ≤ 500 мс; ≥99% запросов быстрее 500 мс за 30 суток | 1%; 54 млн медленных запросов из 5.4 млрд | `slo:us01_latency_p99_500ms_slow_ratio:30d` (`slo-us01.rules.yaml`) | `le="500.0"` | `US01LatencyP99FastBurn` | 1 ч и 5 мин; >14.4×, доля медленных запросов >14.4% в обоих окнах | page |
 
 Доля плохих событий за полное окно доступности рассчитывается как:
 
@@ -178,7 +181,7 @@ SLI рассчитывается по `scenario=~"US-01.*"`. Поддержка 
 
 Для задержки:
 
-`1 - sum(increase(istio_request_duration_milliseconds_bucket{..., le="500"}[30d])) / sum(increase(istio_request_duration_milliseconds_count{...}[30d]))`
+`1 - sum(increase(istio_request_duration_milliseconds_bucket{..., le="500.0"}[30d])) / sum(increase(istio_request_duration_milliseconds_count{...}[30d]))`
 
 Ряды за 30 суток вычисляются раз в 5 минут. Короткие окна 5 минут и 1 час — раз в 30 секунд.
 
