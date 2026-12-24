@@ -119,6 +119,7 @@ resource "aws_elasticache_replication_group" "cache" {
   node_type                  = var.environment == "prod" ? "cache.r7g.xlarge" : "cache.t4g.small"
   num_cache_clusters         = var.environment == "prod" ? 3 : 1
   subnet_group_name          = aws_elasticache_subnet_group.primary.name
+  security_group_ids         = [module.region_a.database_security_group_id]
   at_rest_encryption_enabled = true
   transit_encryption_enabled = true
   automatic_failover_enabled = var.environment == "prod"
@@ -252,6 +253,7 @@ resource "aws_elasticache_replication_group" "cache_west" {
   node_type                  = "cache.r7g.xlarge"
   num_cache_clusters         = 3
   subnet_group_name          = aws_elasticache_subnet_group.west[0].name
+  security_group_ids         = [module.region_b[0].database_security_group_id]
   at_rest_encryption_enabled = true
   transit_encryption_enabled = true
   automatic_failover_enabled = true
@@ -268,6 +270,7 @@ resource "aws_elasticache_replication_group" "cache_eu" {
   node_type                  = "cache.r7g.xlarge"
   num_cache_clusters         = 3
   subnet_group_name          = aws_elasticache_subnet_group.eu[0].name
+  security_group_ids         = [module.region_c[0].database_security_group_id]
   at_rest_encryption_enabled = true
   transit_encryption_enabled = true
   automatic_failover_enabled = true
