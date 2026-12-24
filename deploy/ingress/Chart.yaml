@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ingress
+description: Gateway and gateway Telemetry for the Istio ingress gateway installed from infra/platform
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

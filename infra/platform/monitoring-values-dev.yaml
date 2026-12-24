@@ -1,0 +1,43 @@
+crds:
+  enabled: true
+defaultRules:
+  create: true
+grafana:
+  enabled: false
+alertmanager:
+  enabled: false
+prometheusOperator:
+  enabled: true
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+prometheus:
+  enabled: true
+  prometheusSpec:
+    replicas: 1
+    retention: 3d
+    scrapeInterval: 30s
+    externalLabels:
+      environment: dev
+    alertingEndpoints:
+      - name: alertmanager-operated
+        namespace: monitoring
+        port: 9093
+    resources:
+      requests: {cpu: 200m, memory: 384Mi}
+      limits: {cpu: 500m, memory: 1Gi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+prometheus-node-exporter:
+  enabled: true
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+kube-state-metrics:
+  enabled: true
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}

@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: community-service API
+  version: 1.0.0
+servers:
+  - url: http://community-service:8080
+paths:
+  /communities:
+    post:
+      operationId: CreateCommunity
+      x-scenarios: [US-03a]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateCommunityRequest'}}}
+      responses:
+        '201':
+          description: Community created
+          content: {application/json: {schema: {$ref: '#/components/schemas/Community'}}}
+        '200':
+          description: Previously created result returned for repeated key and identical body
+          content: {application/json: {schema: {$ref: '#/components/schemas/Community'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {description: Slug/name conflict or idempotency key reused with a different body}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /communities/{communityId}:
+    patch:
+      operationId: UpdateCommunity
+      x-scenarios: [US-03b]
+      parameters:
+        - in: path
+          name: communityId
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/UpdateCommunityRequest'}}}
+      responses:
+        '200':
+          description: Community updated
+          content: {application/json: {schema: {$ref: '#/components/schemas/Community'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /communities/{communityId}/moderators:
+    post:
+      operationId: AddModerator
+      x-scenarios: [US-03b]
+      parameters:
+        - in: path
+          name: communityId
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AddModeratorRequest'}}}
+      responses:
+        '201':
+          description: Moderator assigned
+          content: {application/json: {schema: {$ref: '#/components/schemas/Membership'}}}
+        '200':
+          description: Membership already exists with moderator role
+          content: {application/json: {schema: {$ref: '#/components/schemas/Membership'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: User already has an incompatible membership state}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /users/{userId}/subscriptions:
+    get:
+      operationId: ListSubscriptions
+      x-scenarios: [US-01a]
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Subscription list
+          content: {application/json: {schema: {$ref: '#/components/schemas/SubscriptionList'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /internal/moderators/{communityId}/{userId}:
+    get:
+      operationId: CheckModerator
+      x-scenarios: [US-04]
+      parameters:
+        - in: path
+          name: communityId
+          required: true
+          schema: {type: string}
+        - in: path
+          name: userId
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Authorization result
+          content: {application/json: {schema: {$ref: '#/components/schemas/AuthorizationResult'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+components:
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
+    CreateCommunityRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 3, maxLength: 50}
+        title: {type: string, maxLength: 100}
+        description: {type: string, maxLength: 2000}
+    UpdateCommunityRequest:
+      type: object
+      minProperties: 1
+      properties:
+        title: {type: string, maxLength: 100}
+        rules: {type: string, maxLength: 10000}
+    AddModeratorRequest:
+      type: object
+      required: [moderatorUserId]
+      properties:
+        moderatorUserId: {type: string}
+    Community:
+      type: object
+      required: [communityId, ownerId, name, createdAt]
+      properties:
+        communityId: {type: string}
+        ownerId: {type: string}
+        name: {type: string}
+        title: {type: string}
+        description: {type: string}
+        rules: {type: string}
+        createdAt: {type: string, format: date-time}
+    Membership:
+      type: object
+      required: [communityId, userId, role]
+      properties:
+        communityId: {type: string}
+        userId: {type: string}
+        role: {type: string, enum: [owner, moderator, member]}
+    SubscriptionList:
+      type: object
+      required: [userId, communityIds]
+      properties:
+        userId: {type: string}
+        communityIds: {type: array, items: {type: string}}
+    AuthorizationResult:
+      type: object
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+        role: {type: string, enum: [owner, moderator, member], nullable: true}
+  responses:
+    BadRequest:
+      description: Invalid request
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unauthorized:
+      description: Missing or invalid access token
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Forbidden:
+      description: Caller lacks required role
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    NotFound:
+      description: Resource not found
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unprocessable:
+      description: Request failed semantic validation
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unavailable:
+      description: Dependency unavailable
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Timeout:
+      description: Dependency timeout
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}

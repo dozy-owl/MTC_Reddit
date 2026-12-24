@@ -1,0 +1,39 @@
+metrics:
+  enabled: true
+  port: 9090
+  path: /metrics
+existingSecret: reddit-app-secrets
+replicaCount: 3
+image:
+  repository: ghcr.io/mtc-reddit/post-service
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+service:
+  type: ClusterIP
+  port: 8080
+resources:
+  requests:
+    cpu: "750m"
+    memory: "768Mi"
+  limits:
+    cpu: "2"
+    memory: "2Gi"
+autoscaling:
+  enabled: false
+  minReplicas: 13
+  maxReplicas: 14
+  targetCPUUtilizationPercentage: 70
+pdb:
+  enabled: true
+  minAvailable: 2
+topologySpread:
+  enabled: true
+env:
+  LOG_LEVEL: info
+  PORT: "8080"
+  # повторы вызовов других сервисов выполняет только Istio (deploy/mesh); клиент не повторяет
+  HTTP_CLIENT_MAX_RETRIES: "0"
+  GRPC_CLIENT_RETRY_ENABLED: "false"
+grpc:
+  enabled: true
+  port: 9000

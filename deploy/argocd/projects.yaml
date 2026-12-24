@@ -1,0 +1,85 @@
+# AppProject на окружение: только репозиторий проекта, только кластеры окружения, только нужные пространства имён и виды ресурсов.
+# Namespace разрешён единственным cluster-scoped ресурсом (CreateNamespace для reddit); Secret не разрешён - reddit-app-secrets создаётся вне Git.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: reddit-dev
+  namespace: argocd
+spec:
+  description: Reddit, dev (один кластер us-east-1)
+  sourceRepos:
+    - https://github.com/dozy-owl/MTC_Reddit.git
+  destinations:
+    - {server: https://dev-use1.k8s.example.internal, namespace: reddit}
+    - {server: https://dev-use1.k8s.example.internal, namespace: istio-ingress}   # Gateway и Telemetry шлюза
+    - {server: https://dev-use1.k8s.example.internal, namespace: monitoring}      # ServiceMonitor, PodMonitor, PrometheusRule
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}
+    - {group: networking.istio.io, kind: VirtualService}
+    - {group: networking.istio.io, kind: DestinationRule}
+    - {group: networking.istio.io, kind: Gateway}
+    - {group: security.istio.io, kind: PeerAuthentication}
+    - {group: telemetry.istio.io, kind: Telemetry}
+    - {group: monitoring.coreos.com, kind: ServiceMonitor}
+    - {group: monitoring.coreos.com, kind: PodMonitor}
+    - {group: monitoring.coreos.com, kind: PrometheusRule}
+  orphanedResources:
+    warn: true
+  roles:
+    - name: deployer
+      description: Только ручной sync приложений проекта; изменять и удалять Application нельзя
+      policies:
+        - p, proj:reddit-dev:deployer, applications, get, reddit-dev/*, allow
+        - p, proj:reddit-dev:deployer, applications, sync, reddit-dev/*, allow
+      groups:
+        - reddit-developers
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: reddit-prod
+  namespace: argocd
+spec:
+  description: "Reddit, prod (три региона - us-east-1, us-west-2, eu-west-1)"
+  sourceRepos:
+    - https://github.com/dozy-owl/MTC_Reddit.git
+  destinations:
+    - {server: https://prod-use1.k8s.example.internal, namespace: reddit}
+    - {server: https://prod-use1.k8s.example.internal, namespace: istio-ingress}
+    - {server: https://prod-use1.k8s.example.internal, namespace: monitoring}
+    - {server: https://prod-usw2.k8s.example.internal, namespace: reddit}
+    - {server: https://prod-usw2.k8s.example.internal, namespace: istio-ingress}
+    - {server: https://prod-usw2.k8s.example.internal, namespace: monitoring}
+    - {server: https://prod-euw1.k8s.example.internal, namespace: reddit}
+    - {server: https://prod-euw1.k8s.example.internal, namespace: istio-ingress}
+    - {server: https://prod-euw1.k8s.example.internal, namespace: monitoring}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}
+    - {group: networking.istio.io, kind: VirtualService}
+    - {group: networking.istio.io, kind: DestinationRule}
+    - {group: networking.istio.io, kind: Gateway}
+    - {group: security.istio.io, kind: PeerAuthentication}
+    - {group: telemetry.istio.io, kind: Telemetry}
+    - {group: monitoring.coreos.com, kind: ServiceMonitor}
+    - {group: monitoring.coreos.com, kind: PodMonitor}
+    - {group: monitoring.coreos.com, kind: PrometheusRule}
+  orphanedResources:
+    warn: true
+  roles:
+    - name: deployer
+      description: Ручной sync приложений prod; права на изменение Application и проекта отсутствуют
+      policies:
+        - p, proj:reddit-prod:deployer, applications, get, reddit-prod/*, allow
+        - p, proj:reddit-prod:deployer, applications, sync, reddit-prod/*, allow
+      groups:
+        - reddit-release-managers

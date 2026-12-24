@@ -1,0 +1,27 @@
+{{- if .Values.scenarioLabel.enabled }}
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: gateway-scenario-label
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      {{- toYaml .Values.gatewaySelector | nindent 6 }}
+  metrics:
+    - providers:
+        - name: prometheus
+      overrides:
+        - match:
+            metric: REQUEST_COUNT
+          tagOverrides:
+            scenario:
+              operation: UPSERT
+              value: {{ .Values.scenarioLabel.expression | quote }}
+        - match:
+            metric: REQUEST_DURATION
+          tagOverrides:
+            scenario:
+              operation: UPSERT
+              value: {{ .Values.scenarioLabel.expression | quote }}
+{{- end }}

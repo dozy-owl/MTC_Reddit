@@ -1,0 +1,57 @@
+# dev: следует за main; автосинхронизация с удалением (prune) и исправлением отклонений (selfHeal): состояние кластера всегда равно Git, окружение дёшево пересоздать.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: reddit-dev
+  namespace: argocd
+spec:
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - {component: feed-service,      path: deploy/feed-service,      namespace: reddit,        createNamespace: "true"}
+                - {component: post-service,      path: deploy/post-service,      namespace: reddit,        createNamespace: "true"}
+                - {component: community-service, path: deploy/community-service, namespace: reddit,        createNamespace: "true"}
+                - {component: ad-service,        path: deploy/ad-service,        namespace: reddit,        createNamespace: "true"}
+                - {component: mesh,              path: deploy/mesh,              namespace: reddit,        createNamespace: "true"}
+                - {component: ingress,           path: deploy/ingress,           namespace: istio-ingress, createNamespace: "false"}
+                - {component: monitoring,        path: monitoring,               namespace: monitoring,    createNamespace: "false"}
+          - list:
+              elements:
+                - {cluster: dev-use1, server: https://dev-use1.k8s.example.internal}
+  template:
+    metadata:
+      name: "{{component}}-{{cluster}}"
+      namespace: argocd
+    spec:
+      project: reddit-dev
+      source:
+        repoURL: https://github.com/dozy-owl/MTC_Reddit.git
+        targetRevision: main
+        path: "{{path}}"
+        helm:
+          releaseName: "{{component}}"
+          valueFiles:
+            - values-dev.yaml
+      destination:
+        server: "{{server}}"
+        namespace: "{{namespace}}"
+      # HPA владеет числом реплик: чарты не задают spec.replicas при autoscaling.enabled, а Argo CD дополнительно игнорирует его при diff и sync
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/replicas
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace={{createNamespace}}
+          - ServerSideApply=true
+          - RespectIgnoreDifferences=true
+          - PruneLast=true
+        retry:
+          limit: 3
+          backoff: {duration: 30s, factor: 2, maxDuration: 5m}

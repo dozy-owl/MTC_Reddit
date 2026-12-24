@@ -1,0 +1,4 @@
+{{- range $path, $_ := .Files.Glob "scrape/*.yaml" }}
+---
+{{ $.Files.Get $path }}
+{{- end }}

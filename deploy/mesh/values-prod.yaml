@@ -1,0 +1,2 @@
+gateway:
+  hosts: ["api.reddit.example.com"]

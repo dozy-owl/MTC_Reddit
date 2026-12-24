@@ -1,0 +1,26 @@
+# Строгий mTLS для всего пространства имён приложений.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: {{ .Release.Namespace }}
+spec:
+  mtls:
+    mode: STRICT
+---
+# Единственное исключение: порт метрик приложений (Prometheus вне mesh, без sidecar).
+# Порты API (8080) и gRPC (9000) остаются под STRICT.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: app-metrics-port
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: reddit
+  mtls:
+    mode: STRICT
+  portLevelMtls:
+    {{ .Values.mtls.metricsPort }}:
+      mode: PERMISSIVE

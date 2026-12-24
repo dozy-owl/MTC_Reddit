@@ -1,0 +1,4 @@
+hosts:
+  - "reddit/api.reddit.example.com"
+tls:
+  enabled: true

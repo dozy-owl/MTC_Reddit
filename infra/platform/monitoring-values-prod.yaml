@@ -1,0 +1,46 @@
+crds:
+  enabled: true
+defaultRules:
+  create: true
+grafana:
+  enabled: false
+alertmanager:
+  enabled: false
+prometheusOperator:
+  enabled: true
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+prometheus:
+  enabled: true
+  prometheusSpec:
+    replicas: 1
+    # окно SLO в таблице SLO ДЗ#2 - 30 суток: хранение 35 суток (30 + 5 запас), потолок по размеру 80 ГиБ из 100 ГиБ тома
+    retention: 35d
+    scrapeInterval: 30s
+    retentionSize: 80GiB
+    externalLabels:
+      environment: prod
+    # Alertmanager в этом комплекте не разворачивается (alertmanager.enabled=false); считаем доступным внешний, адрес условный
+    alertingEndpoints:
+      - name: alertmanager-operated
+        namespace: monitoring
+        port: 9093
+    resources:
+      requests: {cpu: "1", memory: 4Gi}
+      limits: {cpu: "2", memory: 6Gi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 100Gi
+prometheus-node-exporter:
+  enabled: true
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+kube-state-metrics:
+  enabled: true
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}

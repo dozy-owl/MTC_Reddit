@@ -1,0 +1,14 @@
+{{- /* Обычные файлы правил (rules/*.rules.yaml, формат Prometheus) оборачиваются в PrometheusRule: файл не применяется как манифест. */ -}}
+{{- range $path, $_ := .Files.Glob "rules/*.rules.yaml" }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ base $path | trimSuffix ".rules.yaml" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    release: monitoring            # Prometheus выбирает правила по ruleSelector release=monitoring
+    environment: {{ $.Values.environment }}
+spec:
+  {{- $.Files.Get $path | fromYaml | toYaml | nindent 2 }}
+{{- end }}
