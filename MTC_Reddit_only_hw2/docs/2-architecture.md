@@ -56,15 +56,15 @@ flowchart TB
   postdb -.->|17| replicas
   communitydb -.->|18| replicas
   addb -.->|19| replicas
-  gw -. "20 metrics" .-> prom
-  feed -. "21 metrics" .-> prom
-  post -. "22 metrics" .-> prom
-  community -. "23 metrics" .-> prom
-  ad -. "24 metrics" .-> prom
-  redis -. "25 metrics" .-> prom
-  postdb -. "26 metrics" .-> prom
-  communitydb -. "27 metrics" .-> prom
-  addb -. "28 metrics" .-> prom
+  prom -. "20 scrape" .-> gw
+  prom -. "21 scrape" .-> feed
+  prom -. "22 scrape" .-> post
+  prom -. "23 scrape" .-> community
+  prom -. "24 scrape" .-> ad
+  prom -. "25 scrape" .-> redis
+  prom -. "26 scrape" .-> postdb
+  prom -. "27 scrape" .-> communitydb
+  prom -. "28 scrape" .-> addb
 ```
 
 ### Контейнеры и ответственность
@@ -331,7 +331,7 @@ flowchart TB
 | 11d | 0.2 КБ | Redis DEL keys | 0.002 | 0.007 |
 | 12a–12h | в среднем 2.08 КБ | взвешенная оценка SQL request/response по RPS операций 12a–12h | 2.26 | 6.79 |
 | 13 | 0.5 КБ | CheckModerator request/response | 0.006 | 0.017 |
-| 14a–14f | 1 КБ | оценка SQL request/response $\times$ 243.9 RPS | 0.24 | 0.73 |
+| 14a–14f | 1 КБ | оценка SQL request/response $\times$ 243.57 RPS | 0.244 | 0.731 |
 | 15a | 19.2 КБ в среднем: 0.2 КБ ключ + 95% $\times$ 20 КБ значения | db/redis.md: ads:active:{region}; GET возвращает значение при hit | 4.44 | 13.33 |
 | 15b | 20.2 КБ: 0.2 КБ ключ + 20 КБ значения | db/redis.md: ads:active:{region}; SET при miss | 0.234 | 0.701 |
 | 16a | 4 КБ | SelectCampaigns при miss ads cache | 0.046 | 0.139 |
@@ -349,6 +349,9 @@ flowchart TB
 | 26 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками post-db 10 KB (оценка) | 0.00068 | 0.00068 |
 | 27 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками community-db 10 KB (оценка) | 0.00068 | 0.00068 |
 | 28 | 10.2 KB | HTTP-запрос 0.2 KB + ответ с метриками ad-db 10 KB (оценка) | 0.00068 | 0.00068 |
+
+Для связей 20–28 предполагается один scrape target на каждый логический
+контейнер и интервал сбора 15 секунд.
 
 
 ## 7. BUDGET
